@@ -31,3 +31,25 @@ python3 tests/supabase/oauth_mcp.py --confirm-disposable --registry-boundary-onl
 
 The full MCP integration also verifies that granting delegated operations leaves the
 direct-session gate closed to the OAuth token.
+
+## Connected Apps revocation in Chromium
+
+Use a disposable local Supabase stack with the migrations and OAuth hook enabled. Start the production Identity build on `http://127.0.0.1:3000` with these settings:
+
+```sh
+export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+export NEXT_PUBLIC_IDENTITY_BASE_URL=http://127.0.0.1:3000
+export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$(supabase status -o env | sed -n 's/^PUBLISHABLE_KEY="\(sb_publishable_[^"]*\)"$/\1/p')"
+: "${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Missing local publishable key}"
+npm ci --prefix apps/identity
+npm --prefix apps/identity run build
+npm --prefix apps/identity run start -- -H 127.0.0.1 -p 3000
+```
+
+From a second terminal with Node 22, Deno 2.9.6, Playwright 1.62.1 and Chromium available, run:
+
+```sh
+python3 tests/supabase/run_mcp_local.py --confirm-disposable --browser
+```
+
+Use `NODE_PATH` and `FRONTEND_CHROMIUM` as above if needed. The test creates synthetic accounts and verifies the signed-out redirect. It seeds a real direct session in the browser, submits the Connected Apps form and confirms the app is gone after revisiting the canonical page. The same run checks that the next MCP call returns 401 before token expiry, that OAuth refresh is refused and that the direct Registry session still reads the test record.

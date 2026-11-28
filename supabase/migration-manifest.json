@@ -115,6 +115,31 @@
       "version": "20261126180000",
       "name": "oauth_delegation",
       "sha256": "3c1046af250409a3baa2432f6b0062a40697a4c1fee02c1aaa21c62bbd877a88"
+    },
+    {
+      "version": "20261127183839",
+      "name": "mcp_resource_audience",
+      "sha256": "910394501674fe3aefead0bb4840d33e0687c6590d54b5b59c50dd270447a169"
+    },
+    {
+      "version": "20261127214313",
+      "name": "application_maintenance",
+      "sha256": "1a2e23256b60c8439fdd524d948d4667c3df95a1337365199d0edbae202b77d6"
+    },
+    {
+      "version": "20261127221648",
+      "name": "oauth_authorization_parity",
+      "sha256": "6dd93fc6a657a8583fece0734c73842d432cbd0f7704429cf491b3d2a9fb1bd8"
+    },
+    {
+      "version": "20261127222536",
+      "name": "oauth_atomic_grant_limit",
+      "sha256": "806cc3324730328e916a22078bc3764332f1dde66da4916b0cab5f9154975b16"
+    },
+    {
+      "version": "20261128150645",
+      "name": "oauth_discovery_limit",
+      "sha256": "d38ccc7e9e4f54072f973deff334839f8f0c443d79efd4812753e7a7340cc2dc"
     }
   ]
 }
