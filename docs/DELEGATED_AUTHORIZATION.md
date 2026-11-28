@@ -30,15 +30,17 @@ Delegable operations: the nine compatibility tools, the two resources, the seven
 - `GET /functions/v1/mcp/.well-known/oauth-protected-resource` returns RFC 9728 metadata naming the project's Auth server; 401 responses carry `WWW-Authenticate: Bearer resource_metadata="…"`.
 - A generic or mismatched audience gets HTTP 401. A resource-bound token with a live native session and consent whose workspace grant was revoked gets HTTP 403 `NO_REGISTRY_GRANT`.
 
-## Evidence
+## Tests
 
-- `tests/identity/oauth_grants.sql` and `tests/identity/oauth_dispatch.sql` cover authorization, audience rejection and hook privileges against the native Auth schema.
-- `tests/supabase/oauth_mcp.py` uses real Supabase Auth authorization-code + PKCE, checks the callback and state, then exercises the MCP adapter. It checks direct Registry isolation, scoped reads and writes, audit attribution, and workspace grant revocation.
-- `tests/supabase/oauth_rate_limit.py --confirm-disposable` holds one accepted operation's transaction open while a second client calls the dispatcher using a native JWT. It verifies the last available slot, enforcement over MCP, audit attribution and renewed capacity after the window expires. It also verifies shared discovery quota and independent operation capacity. The application CI runner invokes this test on its disposable stack.
-- The same test restores the workspace grant, refreshes the client's token and confirms MCP access. It then runs the Connected Apps server-side helpers on the user's own direct session with the pinned Identity SDK. The first subsequent MCP tool call must return 401 before the access token expires. The native OAuth endpoint must deny the latest refresh token, and the same direct Registry session must still read the test row. The test reports the elapsed time from invoking the Identity helper to the first MCP rejection, including subprocess startup and native consent verification.
-- The [official MCP client test](../tests/README.md#official-mcp-client-and-oidc) verifies native ES256 ID-token issuance and rejection, discovery at revision `2026-07-28`, and tool and resource access with the audience-bound access token.
+| Test | Covers |
+|---|---|
+| `tests/identity/oauth_grants.sql`, `tests/identity/oauth_dispatch.sql` | Authorization, audience rejection and hook privileges against the native Auth schema |
+| `tests/supabase/oauth_mcp.py` | Authorization code + PKCE, direct Registry isolation, scoped reads and writes, audit, grant revocation and Connected Apps revocation; `--sdk` and `--browser` add the [official MCP client and Chromium](../tests/README.md#official-mcp-client-and-oidc) |
+| `tests/supabase/oauth_rate_limit.py` | Concurrent admission of the last slot, MCP enforcement, shared discovery quota and window renewal |
 
-### Reproduce on a disposable local stack
+Current results are in [Status](STATUS.md).
+
+## Reproduce on a disposable local stack
 
 Use Supabase CLI 2.76.8, Deno 2.9.6, Node 22, Python 3 and Docker, as in the Database gates workflow. From the repository root, use a fresh local project:
 
@@ -52,7 +54,7 @@ python3 tests/supabase/run_mcp_local.py --confirm-disposable
 
 The runner uses the exact MCP adapter under Deno, the local Supabase API on port 54321 and synthetic accounts. CI invokes it through `run_application_local.py`. Restarting from the migrations reproduces the test environment. A restore drill with backed-up data, Storage and external configuration remains a separate release gate.
 
-### Configure and verify a hosted project
+## Configure and verify a hosted project
 
 Use Python 3.11 or later, an explicitly selected Supabase project and a Management API token supplied as `SUPABASE_ACCESS_TOKEN` by the approved secret store. Use the canonical `https://<project-ref>.supabase.co` origin for Auth and MCP in this procedure.
 
