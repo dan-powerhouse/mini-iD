@@ -1,0 +1,13 @@
+// Identity on Cloudflare Workers (OpenNext). Deploy with scripts/deploy-identity.sh,
+// which adds the custom-domain route for IDENTITY_ORIGIN; this file holds no secrets.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mini-identity",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}
