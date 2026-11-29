@@ -234,7 +234,10 @@ set local role authenticated;
 set local request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000162","role":"authenticated"}';
 select (public.entity_archive(current_setting('t.w2')::uuid,current_setting('t.app')::uuid,1)).id;
 set local request.jwt.claims='{"sub":"00000000-0000-0000-0000-000000000162","role":"authenticated","iss":"http://127.0.0.1:54321/auth/v1","aud":"http://127.0.0.1:54321/functions/v1/mcp","client_id":"00000000-0000-0000-0000-000000000164","session_id":"00000000-0000-0000-0000-000000000166"}';
-set local role supabase_auth_admin;
+-- The hook is SECURITY DEFINER, so it runs as its owner whoever calls it; the Auth role's
+-- EXECUTE privilege is asserted at the top of this file. Supabase does not let postgres SET ROLE
+-- to the reserved supabase_auth_admin role, so call it from the migration owner.
+reset role;
 do $$ declare
  event jsonb:='{"claims":{"sub":"00000000-0000-0000-0000-000000000162","client_id":"00000000-0000-0000-0000-000000000164","iss":"http://127.0.0.1:54321/auth/v1","aud":"authenticated"}}';
 begin
