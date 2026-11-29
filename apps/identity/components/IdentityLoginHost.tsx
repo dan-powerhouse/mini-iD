@@ -21,6 +21,13 @@ function screenEntry(intent?: string): Entry {
   return intent === "recover" || intent === "signup" ? intent : "login";
 }
 
+// Set when a passkey stops working (e.g. mini system moved to a new address). Kept in localStorage
+// because the email link usually opens in another tab; cleared once a passkey works again.
+const RENEW_KEY = "identity:passkey-renew";
+function rememberRenewal(on: boolean) {
+  try { if (on) localStorage.setItem(RENEW_KEY, "1"); else localStorage.removeItem(RENEW_KEY); } catch { /* Storage is optional. */ }
+}
+
 function canUsePasskey() {
   return window.isSecureContext && "PublicKeyCredential" in window && Boolean(navigator.credentials);
 }
@@ -44,6 +51,7 @@ export function IdentityLoginHost({
   const [email, setEmail] = useState("");
   const [session, setSession] = useState<"loading" | "signed-in" | "signed-out" | "error">("loading");
   const [hasPasskey, setHasPasskey] = useState(false);
+  const [renewPasskey, setRenewPasskey] = useState(false);
   const configured = authConfigured();
   const mode = screen === "check-email" ? screenEntry(intent) : screenEntry(screen);
   const emailKey = `identity:email:${mode}:${authorizationId ?? ""}`;
@@ -55,6 +63,7 @@ export function IdentityLoginHost({
 
   useEffect(() => {
     if (screen === "login" || screen === "setup") setPasskeySupported(canUsePasskey());
+    try { setRenewPasskey(localStorage.getItem(RENEW_KEY) === "1"); } catch { /* Storage is optional. */ }
   }, [screen]);
 
   useEffect(() => {
@@ -135,12 +144,23 @@ export function IdentityLoginHost({
       const result = screen === "setup" ? await adapter.registerPasskey() : await adapter.signInWithPasskey();
       if (!result.ok) {
         if (result.kind === "unavailable") setPasskeySupported(false);
+        if ("renew" in result && result.renew) {
+          rememberRenewal(true);
+          setRenewPasskey(true);
+        }
+        if (result.kind === "already-registered") {
+          rememberRenewal(false);
+          setRenewPasskey(false);
+          setHasPasskey(true);
+        }
         setNotice({
           text: result.message ?? "Passkey unavailable. Try signing in with email.",
-          error: result.kind !== "cancelled" && result.kind !== "interrupted",
+          error: !["cancelled", "interrupted", "already-registered"].includes(result.kind),
         });
         return;
       }
+      rememberRenewal(false);
+      setRenewPasskey(false);
       if (screen === "setup") {
         setHasPasskey(true);
         setPasskeyCreated(true);
@@ -185,20 +205,23 @@ export function IdentityLoginHost({
 
   if (screen === "setup") {
     return (
-      <AuthCard title="Set up a passkey" icon="key" description="Sign in next time with your fingerprint, face, or device PIN." busy={busy}>
+      <AuthCard title={renewPasskey ? "Create a new passkey" : "Set up a passkey"} icon="key"
+        description={renewPasskey
+          ? "Your previous passkey doesn’t work at this address of mini system. Create a new one for this device."
+          : "Sign in next time with your fingerprint, face, or device PIN."} busy={busy}>
         {session === "signed-in" ? (
           <div className="controls">
             {passkeyCreated ? (
               <p className="notice" role="status">Passkey created. You can use it the next time you sign in.</p>
             ) : passkeySupported ? (
               <button type="button" className="button primary" disabled={busy} onClick={() => void runPasskey()}>
-                <Icon name="key" />{busy ? "Waiting for your device…" : "Create passkey"}
+                <Icon name="key" />{busy ? "Waiting for your device…" : renewPasskey ? "Create a new passkey" : "Create passkey"}
               </button>
             ) : (
               <p className="notice">Passkeys are unavailable in this browser. You can still use email.</p>
             )}
             <Link className={passkeyCreated || !passkeySupported ? "button primary" : "button secondary"} href={continuation} prefetch={false}>
-              {hasPasskey ? "Continue" : "Skip for now"}
+              {hasPasskey && !renewPasskey ? "Continue" : "Skip for now"}
             </Link>
           </div>
         ) : configured && session === "loading" ? (
@@ -219,7 +242,7 @@ export function IdentityLoginHost({
       <AuthCard title="You’re signed in" icon="check" description={authorizationId ? "Continue to review the application’s request." : "Your Identity session is active in this browser."}>
         <div className="controls">
           {authorizationId && <Link className="button primary" href={continuation} prefetch={false}>Review access request <Icon name="arrow" /></Link>}
-          {!hasPasskey && <Link className="button secondary" href={withAuthorization("/passkey/setup", authorizationId)}><Icon name="key" />Set up a passkey</Link>}
+          {(!hasPasskey || renewPasskey) && <Link className="button secondary" href={withAuthorization("/passkey/setup", authorizationId)}><Icon name="key" />{renewPasskey ? "Create a new passkey" : "Set up a passkey"}</Link>}
           <Link className="button secondary" href="/account/connected-apps">Connected apps</Link>
           <Link className="button secondary" href="/sign-out"><Icon name="exit" />Sign out</Link>
         </div>

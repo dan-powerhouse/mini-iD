@@ -204,3 +204,57 @@ test("ambiguous WebAuthn interruption gets neutral retry guidance", async () => 
     assert.match(result.message, /try again/i);
   }
 });
+
+test("a passkey from a previous address points to email and a new passkey", async () => {
+  const options = { callbackUrl: "https://id.example", passkeyAvailable: true };
+  const unknown = fakeClient({
+    async signInWithPasskey() { return { data: null, error: { code: "passkey_not_found", message: "internal detail" } }; },
+  });
+  const noneOffered = fakeClient({
+    async signInWithPasskey() { throw new DOMException("Internal browser detail", "NotAllowedError"); },
+  });
+  const notRecognized = await createIdentityAdapter({ ...options, client: unknown.client }).signInWithPasskey();
+  assert.equal(notRecognized.kind, "not-recognized");
+  assert.equal(notRecognized.renew, true);
+  assert.match(notRecognized.message, /new address/);
+  assert.match(notRecognized.message, /continue with email below, then create a new passkey/);
+  assert.doesNotMatch(notRecognized.message, /internal detail/);
+
+  const interrupted = await createIdentityAdapter({ ...options, client: noneOffered.client }).signInWithPasskey();
+  assert.equal(interrupted.renew, true);
+  assert.match(interrupted.message, /previous address/);
+});
+
+test("a relying party that does not match the page is explained, not reported as a user error", async () => {
+  const mismatch = new DOMException("The RP ID is invalid for this domain", "SecurityError");
+  const options = { callbackUrl: "https://id.example", passkeyAvailable: true };
+  const signIn = await createIdentityAdapter({ ...options, client: fakeClient({ async signInWithPasskey() { throw mismatch; } }).client }).signInWithPasskey();
+  const setup = await createIdentityAdapter({ ...options, client: fakeClient({ async registerPasskey() { throw mismatch; } }).client }).registerPasskey();
+  assert.equal(signIn.kind, "wrong-address");
+  assert.match(signIn.message, /Continue with email/);
+  assert.equal(setup.kind, "wrong-address");
+  assert.equal(setup.renew, false);
+  assert.match(setup.message, /keep signing in with email/);
+  for (const result of [signIn, setup]) assert.doesNotMatch(result.message, /RP ID is invalid/);
+});
+
+test("creating a passkey that already exists on this device is not an error", async () => {
+  const exists = new DOMException("Credential already registered", "InvalidStateError");
+  const result = await createIdentityAdapter({
+    client: fakeClient({ async registerPasskey() { throw exists; } }).client,
+    callbackUrl: "https://id.example",
+    passkeyAvailable: true,
+  }).registerPasskey();
+  assert.equal(result.kind, "already-registered");
+  assert.equal(result.renew, false);
+  assert.match(result.message, /already has a passkey/);
+});
+
+test("cancellation and unavailable devices never suggest renewing the passkey", async () => {
+  const abort = new DOMException("aborted", "AbortError");
+  const options = { callbackUrl: "https://id.example", passkeyAvailable: true };
+  const cancelled = await createIdentityAdapter({ ...options, client: fakeClient({ async signInWithPasskey() { throw abort; } }).client }).signInWithPasskey();
+  const unavailable = await createIdentityAdapter({ ...options, passkeyAvailable: false, client: fakeClient().client }).signInWithPasskey();
+  assert.equal(cancelled.renew, false);
+  assert.equal(unavailable.renew, false);
+});
