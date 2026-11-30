@@ -20,10 +20,10 @@ Secrets already in GitHub (environment or repository level) are kept. For a miss
 
 1. Makes the OAuth apps match `ops/deploy/config/oauth-clients.json`.
 2. Opens a short-lived session as you: a sign-in link from the Auth admin API is exchanged at once for a session (no email). The session is kept in memory and signed out at the end.
-3. Through the public Data API with that session, the same calls the Registry makes: `workspace_create` (or reuse of your only workspace; `--slug` picks one), then `oauth_grant_issue` for each app: all 19 delegable operations (reads only for a viewer), valid 89 days.
+3. Through the public Data API with that session, the same calls the Registry makes: `workspace_create` (or reuse of your only workspace; `--slug` picks one), then the platform procedures from [`registry/process-kinds`](../registry/README.md) (owner or admin only; see the ownership rules there), then `oauth_grant_issue` for each app: all 19 delegable operations (reads only for a viewer), valid 89 days.
 4. A grant needs your consent to the app first (until C05 moves this into the consent screen). The script prints the MCP URL and each Client ID with where to paste them, waits up to 10 minutes (`--wait`) while you connect and approve, and grants each app as soon as you do. Then reconnect the app once: its first token was issued before the grant.
 
-Run it again to add an app or to renew the grants. Exit code 3 means some app was not approved yet.
+Run it again to add an app, renew the grants or update the platform procedures after a package version change. Exit code 3 means some app was not approved yet.
 
 ## What runs
 
