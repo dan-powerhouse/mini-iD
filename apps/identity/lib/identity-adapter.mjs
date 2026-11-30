@@ -2,7 +2,7 @@ import { buildCallbackUrl } from "./auth-flow.mjs";
 
 
 // What to do when a passkey stops working: passkeys belong to the address (domain) where they were
-// created, so after mini system moves to a new address the old ones are no longer offered or accepted.
+// created, so after mini-ID moves to a new address the old ones are no longer offered or accepted.
 const renewHint = "continue with email below, then create a new passkey";
 const messages = {
   cancelled: "The passkey request was cancelled.",
@@ -13,14 +13,14 @@ const messages = {
 };
 const signInMessages = {
   ...messages,
-  interrupted: `The passkey request didn’t complete. Try again. If no passkey appeared, it may belong to a previous address of mini system or have been removed: ${renewHint}.`,
-  "not-recognized": `This passkey isn’t recognized at this address. Passkeys stop working when mini system moves to a new address or when they are removed: ${renewHint}.`,
+  interrupted: `The passkey request didn’t complete. Try again. If no passkey appeared, it may belong to a previous address of mini-ID or have been removed: ${renewHint}.`,
+  "not-recognized": `This passkey isn’t recognized at this address. Passkeys stop working when mini-ID moves to a new address or when they are removed: ${renewHint}.`,
   "wrong-address": "Passkeys can’t be used at this address yet. Continue with email below.",
   failure: `Your passkey couldn’t be verified. Try again, or ${renewHint}.`,
 };
 const registrationMessages = {
   ...messages,
-  "already-registered": "This device already has a passkey for mini system at this address. Use it the next time you sign in.",
+  "already-registered": "This device already has a passkey for mini-ID at this address. Use it the next time you sign in.",
   "wrong-address": "Passkeys can’t be created at this address. You can keep signing in with email.",
 };
 // Sign-in failures where an email link followed by a new passkey is the way forward.

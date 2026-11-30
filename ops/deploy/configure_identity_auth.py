@@ -28,7 +28,7 @@ except ImportError:  # run as python3 ops/deploy/configure_identity_auth.py
 
 CONFIG = Path(__file__).resolve().parents[2] / "supabase" / "config.toml"
 CALLBACK_PATH = "/auth/callback"
-DISPLAY_NAME = "mini system"
+DISPLAY_NAME = "mini-ID"
 USER_AGENT = "mini-system-deploy-verify/1.0 (+https://github.com/dan-powerhouse/mini-system)"
 
 

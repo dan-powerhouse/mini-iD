@@ -1,7 +1,17 @@
 {
-  "_comment": "OAuth apps allowed to sign in to the mini system MCP. Public clients (PKCE, no secret). Applied by ops/deploy/oauth_clients.py during the backend deploy. Add an app here; never remove one without revoking its grants.",
+  "_comment": "Apps (OAuth clients) that sign in with mini-ID. Public clients (PKCE, no secret). Each app's token audience lives in private.oauth_client_audience (docs/IDENTITY.md). Applied by ops/deploy/oauth_clients.py during the backend deploy. Never remove one without revoking its consents.",
   "clients": [
-    {"client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]},
-    {"client_name": "ChatGPT", "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]}
+    {
+      "client_name": "Claude",
+      "redirect_uris": [
+        "https://claude.ai/api/mcp/auth_callback"
+      ]
+    },
+    {
+      "client_name": "ChatGPT",
+      "redirect_uris": [
+        "https://chatgpt.com/connector_platform_oauth_redirect"
+      ]
+    }
   ]
 }

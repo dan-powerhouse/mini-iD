@@ -23,7 +23,7 @@ DESIRED = {
     "passkey_enabled": True,
     "webauthn_rp_id": "id.example.test",
     "webauthn_rp_origins": ORIGIN,
-    "webauthn_rp_display_name": "mini system",
+    "webauthn_rp_display_name": "mini-ID",
 }
 DEFAULTS = {"site_url": "http://localhost:3000", "uri_allow_list": "", "oauth_server_enabled": False,
             "passkey_enabled": False, "smtp_host": "", "smtp_pass": "unrelated-secret"}

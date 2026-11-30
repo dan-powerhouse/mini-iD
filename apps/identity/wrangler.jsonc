@@ -1,7 +1,7 @@
 // Identity on Cloudflare Workers (OpenNext). Publicado pela integração GitHub da Cloudflare
 // (Workers Builds: raiz apps/identity, build "npm ci && npm run cf:build", deploy "npx wrangler deploy").
-// A origem atual é o endereço workers.dev; para um domínio próprio, troque workers_dev por
-// "routes": [{ "pattern": "id.seudominio.com", "custom_domain": true }]. Sem segredos aqui.
+// Endereço oficial: https://id.danpowerhouse.com (o deploy cria DNS e certificado).
+// O workers.dev fica ligado só durante a troca de domínio; depois, workers_dev: false. Sem segredos aqui.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mini-identity",
@@ -10,6 +10,7 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "workers_dev": true,
+  "routes": [{ "pattern": "id.danpowerhouse.com", "custom_domain": true }],
   "preview_urls": false,
   "observability": { "enabled": true }
 }

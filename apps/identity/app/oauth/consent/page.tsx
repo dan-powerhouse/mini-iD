@@ -88,7 +88,7 @@ export default async function Consent({ searchParams }: {
           {scopes.map((scope) => <li key={scope}><Icon name="check" />{oauthScopeLabel(scope)}</li>)}
         </ul>
       )}
-      <p className="subtle">Access to workspace data is approved separately in the application.</p>
+      <p className="subtle">mini-ID only confirms who you are. Each app decides what you can do inside it.</p>
       {query.result === "retry" && <p role="alert" className="notice error">We couldn’t submit your decision. Try again.</p>}
       <ConsentForm authorizationId={details.authorization_id} decideAction={decision} />
     </AuthCard>

@@ -1,36 +1,52 @@
-# Identity provider (working designation only)
+# mini-ID — identidade guarda-chuva
 
-The service has no product name, logo, public domain, or brand assignment. The current package contains both login and OAuth consent. The production target hosts them separately and shares login between the mini app surfaces. Supabase Auth remains the issuer and owns users, native credentials, OAuth clients, consent, sessions and refresh tokens. All five Registry kinds are unchanged.
+**Endereço:** https://id.danpowerhouse.com · **Emissor:** Supabase Auth (`yhxvckavuwghgzbqrcxm`) · **Tela:** Worker `mini-identity`
 
-## Implementation
+O mini-ID responde duas perguntas: **quem é você** e **por qual app você entrou**. Não tem tenant, workspace nem permissão de app. Cada app decide se tem tenant e o que cada pessoa pode fazer nele.
 
-- `apps/identity`: the owner-supplied complete dark login-only Next.js UI, integrated without redesign. Native `@supabase/ssr` 0.12.5 and `@supabase/supabase-js` 2.112.4 are pinned as in the reference. Magic link sign-in is separate from explicit account creation; the pending OAuth authorization ID survives the callback. Passkey use is opt-in and enrollment requires a confirmed non-anonymous account. The OAuth page retrieves issuer-owned request details, shows requested scopes, and uses issuer-returned redirect URLs after explicit approval or denial. The candidate accepts HTTPS and loopback redirects only. No service key is used by the browser or identity host.
-- `supabase/migrations/20261124205909_identity_provider.sql`: deployed SQL authorization layer. Restricts existing Registry data and RPCs to direct non-anonymous sessions (or the existing trusted opaque MCP adapter's internal principal). OAuth-issued tokens remain identity-only, including when the user is an owner. Adds a private workspace-scoped account-to-Person link with explicit owner/admin authorization, uniqueness and audited revocation. It does not duplicate native users or create a new Registry kind.
-- `supabase/functions/_shared/exchange-http.ts`: the shared human file adapter requires a positive `registry_direct_session` check through the user's JWT before using service-only RPCs. This updated adapter must be activated together with the candidate SQL. Existing hosted import/export/publication functions were not deployed in the prior stage. Do not deploy these updated adapters before the SQL is available.
-- `tests/identity/authorization.sql`: transaction-scoped SQL regression candidate (requires native Auth columns, or the extended test shim). `apps/identity/tests`: adapter, continuation and redirect tests.
+## Modelo
 
-## Deployment checklist (remaining configuration)
+| Conceito | Onde vive | Observação |
+|---|---|---|
+| **Pessoa (usuário)** | `auth.users` | UUID estável = "seu mini-ID". É o id que os apps usam para reconhecer a pessoa. |
+| **App** | cliente OAuth (`auth.oauth_clients`) | O mini-ID conhece os apps só por aqui: nome, endereço de retorno e audiência. |
+| **Audiência por app** | `private.oauth_client_audience` | Tokens do app saem com `aud` = endereço dele. Sem linha aqui, vale o comportamento antigo (registry). |
+| **Consentimento** | `auth.oauth_consents` | A pessoa autoriza cada app; revoga em *Connected apps*. |
+| **Admin do mini-ID** | `app_metadata.mini_id_admin = true` no usuário | Vale só para o mini-ID (página `/admin`, só leitura). Não dá poder em nenhum app. |
 
-1. **Done in the development project:** migration `identity_provider` (version `20261124205909`) is installed, and OAuth/OIDC discovery and JWKS respond. Dynamic client registration is not advertised. Do not rerun the migration or reset the project.
-2. Choose the stable identity host origin and WebAuthn RP ID. Passkeys are bound to the RP ID. Set the native Supabase Site URL and exact callback allowlist for login. Configure the OAuth authorization URL for the chosen consent origin. Verify session continuation and consent across the two hosts before release. For local development use a matching localhost RP ID and origin on a local Supabase project, not an arbitrary hosted preview. The connector does not expose Auth configuration updates. Keep any existing Auth settings until reviewed.
-3. Configure only publishable credentials in `apps/identity/.env.local`. Run `npm ci`, `npm test`, `npm run typecheck`, `npm run build`. Adapt the independent Identity UI to Cloudflare Workers and verify the stable origin and middleware through the production gate. Configure Supabase Auth email delivery and enrollment after the policy is approved. [Production checklist](PRODUCTION_V0.md#b-shared-login-and-oauth-consent)
-4. Register the first OAuth client with exact redirect URIs; use authorization code + PKCE, state and nonce. Verify discovery, issuer, JWKS, ID token, consent approve/deny, refresh and revocation; test real browser passkey enrollment and sign-in on the selected RP origin. Passkeys are experimental in the native SDK.
-5. Complete the reviewed delegated Registry access path; the private grant model and check are now implemented and rollback-tested (see `docs/DELEGATED_AUTHORIZATION.md`). Use a distinct grant boundary (client + user + workspace + permitted operations, bounded validity and immediate revocation) before allowing OAuth tokens to call data tools. Native OIDC scopes concern identity claims, not database permissions. The compatibility tools still accept opaque scoped credentials. The local OAuth adapter checks the resource audience and delegated grant and applies dispatch audit attribution and rate limits. The hosted hook and client flow still require acceptance. Do not accept arbitrary Supabase JWTs as MCP tokens or substitute ID tokens for access tokens. Supabase currently lacks the client_credentials grant; autonomous Agents and Edges retain their separate machine-credential design. No worker is enabled by this module.
+## Telas
 
-## Sources
+`/login` · `/signup` · `/recover` · `/passkey/setup` · `/oauth/consent` · `/account` (UUID, passkeys, apps, sair em todos os dispositivos) · `/account/connected-apps` · `/admin` · `/sign-out`.
 
-Official references (checked 2026-11-24):
-- https://supabase.com/docs/guides/auth/oauth-server
-- https://supabase.com/docs/guides/auth/oauth-server/oauth-flows
-- https://supabase.com/docs/guides/auth/oauth-server/token-security
-- https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
-- https://supabase.com/docs/guides/auth/passkeys
+## Como um app novo passa a usar o mini-ID
 
-Hosted deployment, exact Auth configuration, email delivery and passkey acceptance on the stable RP origin are pending. See [Status](STATUS.md).
+1. **Cliente OAuth** no Supabase (*Authentication → OAuth Server*): público, com o endereço de retorno do app (para o Claude: `https://claude.ai/api/mcp/auth_callback`). Anote o *client id* em `ops/deploy/config/oauth-clients.json`.
+2. **Audiência** (uma linha, no SQL do Supabase):
+   ```sql
+   insert into private.oauth_client_audience (client_id, audience, note)
+   values ('<client id>', 'https://app.exemplo.com/mcp', 'Nome do app');
+   ```
+3. **No app:** aceitar só tokens com `iss` = `https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1`, `aud` = o endereço dele e `client_id` = o dele, conferidos pelas chaves públicas (`/auth/v1/.well-known/jwks.json`). A pessoa é o `sub` (UUID). Quem pode o quê é tabela do próprio app.
 
-## Remaining identity areas identified in the reference and current documentation
+O mini-ID não avisa os apps sobre cadastros: cada app conhece a pessoa quando ela entra nele (e autoriza).
 
-- Native OAuth client lifecycle: register/list/update/rotate/revoke clients using Auth administrative APIs; associate a client with an App only after explicit authorization. The reference’s global mandate model is not copied into this workspace-scoped Registry. Do not expose a service key or allow ordinary workspace owners to administer unrelated project-wide clients.
-- Account security: manage enrolled passkeys (list/rename/revoke), recovery and native session/consent revocation. Sign-out and initial enrollment exist; account management and recovery tests are incomplete.
-- Delegation: per-client, user, workspace and operation grants, audience binding, revocation and audit are implemented and tested locally ([Delegated authorization](DELEGATED_AUTHORIZATION.md)); hosted activation is pending. No client_credentials grant is available from the native OAuth server. Machine identity remains separate.
-- Identity operations: stable RP domain, allowed origins/redirects, Auth consent path, SMTP, enrollment policy, actual authorization code/refresh/revoke and browser passkey tests. Native MFA or additional sign-in methods are optional decisions, not silently enabled. See [Status](STATUS.md).
+## Admin
+
+```sql
+-- dar / tirar a marca de admin do mini-ID
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"mini_id_admin": true}'  where id = '<uuid>';
+update auth.users set raw_app_meta_data = raw_app_meta_data - 'mini_id_admin'            where id = '<uuid>';
+```
+A página `/admin` usa `public.identity_admin_overview()`, que confere a marca no banco a cada chamada e recusa tokens de apps.
+
+## Configuração do Supabase Auth (painel)
+
+- **Site URL:** `https://id.danpowerhouse.com` · **Redirect URLs:** `https://id.danpowerhouse.com/auth/callback`
+- **OAuth Server:** ligado, caminho de autorização `/oauth/consent`, registro dinâmico desligado.
+- **Passkeys:** RP ID `id.danpowerhouse.com`, origem `https://id.danpowerhouse.com`, nome `mini-ID`. Passkeys ficam presas ao RP ID: trocar o domínio exige recriá-las.
+- **Hook de token:** `private.mcp_access_token_hook` (audiência por app, depois o caminho do registry).
+- **E-mail:** ainda o envio padrão do Supabase (só para testes). Próximo passo: SMTP do Cloudflare Email Sending.
+
+## Legado
+
+As migrações do mini-registry (workspace, grants, processos) continuam no histórico porque estão aplicadas no banco; estão **congeladas**. O hook antigo virou `private.registry_access_token_hook` e só vale para clientes sem audiência própria.

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "mini system Identity", template: "%s · mini system Identity" },
+  title: { default: "mini-ID", template: "%s · mini-ID" },
   description: "Sign in with email or a passkey, and review application access.",
   robots: { index: false, follow: false },
 };

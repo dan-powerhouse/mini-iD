@@ -170,3 +170,7 @@ h1 { font-size: clamp(1.75rem, 5vw, 2.125rem); font-weight: 650; line-height: 1.
 .connected-apps > li + li { border-top: 1px solid var(--line); padding-top: 9px; }
 .connected-apps strong { color: var(--text); }
 .revoke-app summary { cursor: pointer; color: var(--accent); padding-block: 7px; overflow-wrap: anywhere; }
+
+/* mini-ID: account and admin pages */
+.section-title { margin: 18px 0 4px; font-size: .95rem; font-weight: 600; color: var(--text); }
+code.uuid { font-family: ui-monospace, monospace; font-size: .85em; overflow-wrap: anywhere; user-select: all; }

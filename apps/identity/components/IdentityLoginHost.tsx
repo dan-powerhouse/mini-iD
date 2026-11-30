@@ -21,7 +21,7 @@ function screenEntry(intent?: string): Entry {
   return intent === "recover" || intent === "signup" ? intent : "login";
 }
 
-// Set when a passkey stops working (e.g. mini system moved to a new address). Kept in localStorage
+// Set when a passkey stops working (e.g. mini-ID moved to a new address). Kept in localStorage
 // because the email link usually opens in another tab; cleared once a passkey works again.
 const RENEW_KEY = "identity:passkey-renew";
 function rememberRenewal(on: boolean) {
@@ -207,7 +207,7 @@ export function IdentityLoginHost({
     return (
       <AuthCard title={renewPasskey ? "Create a new passkey" : "Set up a passkey"} icon="key"
         description={renewPasskey
-          ? "Your previous passkey doesn’t work at this address of mini system. Create a new one for this device."
+          ? "Your previous passkey doesn’t work at this address of mini-ID. Create a new one for this device."
           : "Sign in next time with your fingerprint, face, or device PIN."} busy={busy}>
         {session === "signed-in" ? (
           <div className="controls">
@@ -243,6 +243,7 @@ export function IdentityLoginHost({
         <div className="controls">
           {authorizationId && <Link className="button primary" href={continuation} prefetch={false}>Review access request <Icon name="arrow" /></Link>}
           {(!hasPasskey || renewPasskey) && <Link className="button secondary" href={withAuthorization("/passkey/setup", authorizationId)}><Icon name="key" />{renewPasskey ? "Create a new passkey" : "Set up a passkey"}</Link>}
+          <Link className="button secondary" href="/account">Your account</Link>
           <Link className="button secondary" href="/account/connected-apps">Connected apps</Link>
           <Link className="button secondary" href="/sign-out"><Icon name="exit" />Sign out</Link>
         </div>

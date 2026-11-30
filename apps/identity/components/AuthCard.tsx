@@ -41,7 +41,7 @@ export function AuthCard({
         <section className="auth-card" aria-labelledby="auth-heading" aria-busy={busy}>
           <header className="card-header">
             <div className="heading-icon"><Icon name={icon} /></div>
-            <span className="product-name">mini system Identity</span>
+            <span className="product-name">mini-ID</span>
             <h1 id="auth-heading">{title}</h1>
             <p>{description}</p>
           </header>

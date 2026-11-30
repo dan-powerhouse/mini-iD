@@ -140,6 +140,11 @@
       "version": "20261128150645",
       "name": "oauth_discovery_limit",
       "sha256": "d38ccc7e9e4f54072f973deff334839f8f0c443d79efd4812753e7a7340cc2dc"
+    },
+    {
+      "version": "20261130112444",
+      "name": "identity_umbrella",
+      "sha256": "a89f54b8c67f4a37ab6f6454968371f8fd5e8f2ce8f076d484d96adc967ec511"
     }
   ]
 }
