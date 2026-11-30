@@ -40,6 +40,6 @@ npm run build
 npm run typecheck
 ```
 
-## Vercel
+## Production hosting
 
-Deploy this directory as its own Next.js project on Node.js 22.x. The production build requires the actual Supabase URL, modern publishable key, and permanent HTTPS identity origin. Previews are UI-only and must not contain Auth configuration. Never put server credentials in this package. See `../../docs/VERCEL.md` in the complete repository.
+The production target is an independent Identity deployment on Cloudflare Workers. Build and test locally on Node.js 22.x. The deployment requires the approved Supabase URL, modern publishable key and permanent HTTPS identity origin. Previews are UI-only and must not contain Auth configuration. Never put server credentials in this package. [Deployment gates](../../docs/PRODUCTION_V0.md#b-shared-login-and-oauth-consent)
