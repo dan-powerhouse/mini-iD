@@ -23,9 +23,9 @@ The database switch closes new Data API transactions. The MCP and Exchange adapt
 Use an administrative PostgreSQL session from the recovery environment. Select the database via `PGHOST`, `PGDATABASE` and `PGUSER`. Supply credentials through the approved secret store or a restricted `PGPASSFILE`.
 
 ```sh
-bash scripts/application-maintenance.sh status
-bash scripts/application-maintenance.sh enable
-bash scripts/application-maintenance.sh disable
+bash ops/maintenance/application-maintenance.sh status
+bash ops/maintenance/application-maintenance.sh enable
+bash ops/maintenance/application-maintenance.sh disable
 ```
 
 After enabling, verify 503 on an authorized Data API read, a direct write, both MCP credential types and Exchange. Allow in-flight transactions and file operations to settle before capturing incident data. Revoke affected credentials, repair the issue and validate the recovery environment before reopening. Credentials that are still valid can use their existing grants after reopening.

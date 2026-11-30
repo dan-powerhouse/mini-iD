@@ -31,5 +31,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: shellcheck -x scripts/*.sh scripts/lib/*.sh
-      - run: bash scripts/deploy.sh backend --dry-run
+      - run: shellcheck -x ops/ci/*.sh ops/deploy/*.sh ops/deploy/lib/*.sh ops/maintenance/*.sh
+      - run: bash ops/deploy/deploy.sh backend --dry-run

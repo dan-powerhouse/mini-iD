@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Point hosted Supabase Auth at the Identity origin: Site URL, redirect allowlist,
+native OAuth server, anonymous sign-in and passkeys (WebAuthn relying party).
+
+  python3 ops/deploy/configure_identity_auth.py plan   --project-ref REF --identity-origin https://id.example
+  python3 ops/deploy/configure_identity_auth.py apply  --project-ref REF --identity-origin https://id.example
+  python3 ops/deploy/configure_identity_auth.py verify --project-ref REF --identity-origin https://id.example
+
+Reads SUPABASE_ACCESS_TOKEN from the environment. Patches only the fields below and reads them
+back. OAuth server and anonymous sign-in values come from supabase/config.toml; the origin is
+explicit because config.toml holds local development URLs. Email delivery (SMTP) is reported,
+not changed.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import tomllib
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener
+
+try:
+    from ops.deploy.configure_mcp_auth import ConfigError, NoRedirect, request_json
+except ImportError:  # run as python3 ops/deploy/configure_identity_auth.py
+    from configure_mcp_auth import ConfigError, NoRedirect, request_json
+
+CONFIG = Path(__file__).resolve().parents[2] / "supabase" / "config.toml"
+CALLBACK_PATH = "/auth/callback"
+DISPLAY_NAME = "mini system"
+USER_AGENT = "mini-system-deploy-verify/1.0 (+https://github.com/dan-powerhouse/mini-system)"
+
+
+def identity_origin(value):
+    parts = urlsplit(value or "")
+    if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password
+            or parts.path not in ("", "/") or parts.query or parts.fragment or parts.port
+            or parts.hostname in ("localhost", "127.0.0.1")):
+        raise ConfigError("Use the permanent HTTPS Identity origin, for example https://id.example.com.")
+    return f"https://{parts.hostname}"
+
+
+def desired_settings(origin, passkeys):
+    with CONFIG.open("rb") as source:
+        auth = tomllib.load(source)["auth"]
+    oauth = auth["oauth_server"]
+    if oauth.get("allow_dynamic_registration") is not False or auth.get("enable_anonymous_sign_ins") is not False:
+        raise ConfigError("Repository Auth configuration no longer disables dynamic registration and anonymous sign-in.")
+    settings = {
+        "site_url": origin,
+        "uri_allow_list": f"{origin}{CALLBACK_PATH}",
+        "oauth_server_enabled": oauth["enabled"] is True,
+        "oauth_server_authorization_path": oauth["authorization_url_path"],
+        "oauth_server_allow_dynamic_registration": False,
+        "external_anonymous_users_enabled": False,
+        "passkey_enabled": passkeys,
+    }
+    if passkeys:
+        settings.update({
+            "webauthn_rp_id": urlsplit(origin).hostname,
+            "webauthn_rp_origins": origin,
+            "webauthn_rp_display_name": DISPLAY_NAME,
+        })
+    return settings
+
+
+def differences(current, desired):
+    if not isinstance(current, dict):
+        raise ConfigError("Management API did not return the Auth configuration.")
+    return {key: value for key, value in desired.items() if current.get(key) != value}
+
+
+def check_identity(origin):
+    """The deployed Identity answers on its origin with the hardened headers."""
+    try:
+        # Cloudflare's browser checks refuse the default Python-urllib agent with HTTP 403.
+        request = Request(f"{origin}/login", headers={"Accept": "text/html", "User-Agent": USER_AGENT})
+        with build_opener(NoRedirect()).open(request, timeout=30) as response:
+            status, frame = response.status, response.headers.get("X-Frame-Options")
+    except HTTPError as error:
+        with error:
+            status, frame = error.code, None
+    except (OSError, URLError):
+        raise ConfigError(f"{origin}/login is not reachable.") from None
+    if status != 200 or (frame or "").upper() != "DENY":
+        raise ConfigError(f"{origin}/login did not return the Identity sign-in page (HTTP {status}).")
+
+
+def configure(args, token):
+    if not re.fullmatch(r"[a-z0-9]{20}", args.project_ref):
+        raise ConfigError("Use the explicit 20-character Supabase project ref.")
+    if not token or not token.isascii() or any(not ch.isprintable() or ch.isspace() for ch in token):
+        raise ConfigError("Set SUPABASE_ACCESS_TOKEN in the process environment.")
+    origin = identity_origin(args.identity_origin)
+    desired = desired_settings(origin, args.passkeys == "on")
+    url = f"https://api.supabase.com/v1/projects/{args.project_ref}/config/auth"
+    current = request_json(url, token=token)
+    patch = differences(current, desired)
+    default_email = not current.get("smtp_host")
+
+    if args.mode == "plan":
+        # Only the fields this script owns are printed; the rest of the Auth config may hold secrets.
+        print(json.dumps({"project_ref": args.project_ref, "identity_origin": origin, "patch": patch,
+                          "custom_smtp": not default_email}, indent=2))
+        return
+    if args.mode == "verify":
+        if patch:
+            raise ConfigError("Hosted Auth differs from the Identity settings: " + ", ".join(sorted(patch)))
+        check_identity(origin)
+        print(f"Auth points at {origin}; Identity sign-in page reachable.")
+    else:
+        if patch:
+            request_json(url, method="PATCH", token=token, data=patch)
+            if differences(request_json(url, token=token), desired):
+                raise ConfigError("Auth configuration readback did not match the requested settings.")
+            print("Auth updated: " + ", ".join(sorted(patch)))
+        else:
+            print("Auth already points at the Identity origin.")
+    if default_email:
+        print("NOTE: no custom SMTP. Supabase's default email is for testing only; configure SMTP before inviting users.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("mode", choices=("plan", "apply", "verify"))
+    parser.add_argument("--project-ref", required=True)
+    parser.add_argument("--identity-origin", required=True)
+    parser.add_argument("--passkeys", choices=("on", "off"), default="on",
+                        help="off for a provisional origin: passkeys are bound to the domain")
+    args = parser.parse_args()
+    try:
+        configure(args, os.environ.get("SUPABASE_ACCESS_TOKEN"))
+    except ConfigError as error:
+        raise SystemExit(f"ERROR: {error}") from None
+
+
+if __name__ == "__main__":
+    main()

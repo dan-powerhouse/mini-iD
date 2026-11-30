@@ -48,7 +48,7 @@ Use Supabase CLI 2.76.8, Deno 2.9.6, Node 22, Python 3 and Docker, as in the Dat
 npm ci --prefix apps/identity
 supabase start
 supabase db reset --local
-bash scripts/provision-native-local.sh --confirm-local
+bash ops/ci/provision-native-local.sh --confirm-local
 python3 tests/supabase/run_mcp_local.py --confirm-disposable
 ```
 
@@ -59,9 +59,9 @@ The runner uses the exact MCP adapter under Deno, the local Supabase API on port
 Use Python 3.11 or later, an explicitly selected Supabase project and a Management API token supplied as `SUPABASE_ACCESS_TOKEN` by the approved secret store. Use the canonical `https://<project-ref>.supabase.co` origin for Auth and MCP in this procedure.
 
 ```sh
-python3 scripts/configure_mcp_auth.py plan --project-ref "$SUPABASE_PROJECT_REF"
-python3 scripts/configure_mcp_auth.py apply --project-ref "$SUPABASE_PROJECT_REF"
-python3 scripts/configure_mcp_auth.py verify --project-ref "$SUPABASE_PROJECT_REF"
+python3 ops/deploy/configure_mcp_auth.py plan --project-ref "$SUPABASE_PROJECT_REF"
+python3 ops/deploy/configure_mcp_auth.py apply --project-ref "$SUPABASE_PROJECT_REF"
+python3 ops/deploy/configure_mcp_auth.py verify --project-ref "$SUPABASE_PROJECT_REF"
 ```
 
 1. Run `plan` to see the hook settings that would change. Apply the reviewed migrations to the selected project before enabling the hook.
@@ -69,7 +69,7 @@ python3 scripts/configure_mcp_auth.py verify --project-ref "$SUPABASE_PROJECT_RE
 3. With native OAuth configured and MCP deployed, run `verify`. It checks the configured consent path and registration policy, the database privileges, the public Auth issuer and JWKS, and the advertised MCP resource. Use a fresh access token for grants that predate hook activation.
 4. Run the hosted OAuth flow with a synthetic account and an approved pre-registered client. Confirm direct Registry access, delegated token issuance and resource access, ID-token rejection, and Connected Apps revocation. Repeat the authenticated checks through the planned signing-key rotation, then record the results from the intended MCP clients.
 
-If the hook prevents Auth from issuing tokens, run `python3 scripts/configure_mcp_auth.py disable --project-ref "$SUPABASE_PROJECT_REF"` from the administrative recovery environment. This disables the configured MCP hook and preserves its URI. Verify that direct sign-in and access-token issuance recover. Delegated clients cannot obtain new resource-bound tokens until the hook is restored. For containment of existing access, use native consent revocation and workspace grant revocation. Re-run `plan` to determine the actual state after an interrupted request.
+If the hook prevents Auth from issuing tokens, run `python3 ops/deploy/configure_mcp_auth.py disable --project-ref "$SUPABASE_PROJECT_REF"` from the administrative recovery environment. This disables the configured MCP hook and preserves its URI. Verify that direct sign-in and access-token issuance recover. Delegated clients cannot obtain new resource-bound tokens until the hook is restored. For containment of existing access, use native consent revocation and workspace grant revocation. Re-run `plan` to determine the actual state after an interrupted request.
 
 [Auth configuration API](https://supabase.com/docs/reference/api/v1-update-auth-service-config) · [Read-only SQL endpoint](https://supabase.com/docs/reference/api/v1-read-only-query)
 

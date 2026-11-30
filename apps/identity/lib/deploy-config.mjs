@@ -1,5 +1,5 @@
 /**
- * Build-time gate. IDENTITY_DEPLOY_ENV=production (set by scripts/deploy-identity.sh) fails closed
+ * Build-time gate. IDENTITY_DEPLOY_ENV=production (set by ops/deploy/deploy.sh identity) fails closed
  * without the Supabase URL, publishable key and a secure stable origin. A preview is UI-only.
  */
 export function validateDeployConfig(env) {
