@@ -38,6 +38,10 @@ class FakeApi:
             if self.tries <= self.consent_after:
                 raise ba.ApiError(what, 400, "NOT_FOUND")
             return {"expires_at": data["p_expires_at"]}
+        if path.startswith("/rest/v1/type_templates") or path.startswith("/rest/v1/entity?"):
+            return []
+        if path in ("/rest/v1/rpc/template_upsert", "/rest/v1/rpc/entity_create"):
+            return {}
         if path.startswith("/auth/v1/logout"):
             return None
         raise AssertionError(path)
@@ -89,6 +93,15 @@ class BootstrapTest(unittest.TestCase):
         grant = next(d for m, p, d, _ in api.calls if p == "/rest/v1/rpc/oauth_grant_issue")
         self.assertEqual(grant["p_operations"], ba.READS)
         self.assertIn("existing", text)
+        self.assertIn("only an owner or admin installs them", text)
+        self.assertNotIn("/rest/v1/rpc/entity_create", api.paths())
+
+    def test_owner_installs_the_platform_procedures(self):
+        api = FakeApi()
+        code, text = self.run_main(api)
+        self.assertEqual(code, 0)
+        self.assertEqual(api.paths("POST").count("/rest/v1/rpc/entity_create"), 4)
+        self.assertIn("workspace-setup", text)
 
     def test_stops_waiting_and_reports_pending_apps(self):
         api = FakeApi(consent_after=10**6)

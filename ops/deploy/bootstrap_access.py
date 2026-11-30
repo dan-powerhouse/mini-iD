@@ -12,7 +12,8 @@ add an app or to renew the grants, which last 89 days.
    API is exchanged immediately for a session. No email is sent. The session stays in memory and is
    signed out at the end.
 3. Uses the public Data API with that session and the publishable key, the same channel as the
-   Registry app: workspace_create (or reuse of your workspace) and oauth_grant_issue per app.
+   Registry app: workspace_create (or reuse of your workspace), the platform procedures from
+   registry/process-kinds (ops/deploy/platform_procedures.py) and oauth_grant_issue per app.
    A grant needs your consent to the app first, so the script waits while you connect the app.
 
 Reads SUPABASE_ACCESS_TOKEN (asked for, hidden, when missing). Nothing is stored or printed except
@@ -33,10 +34,11 @@ from urllib.parse import quote
 from urllib.request import Request, build_opener
 
 try:
-    from ops.deploy import oauth_clients
+    from ops.deploy import oauth_clients, platform_procedures
     from ops.deploy.configure_mcp_auth import ConfigError, NoRedirect
 except ImportError:  # run as python3 ops/deploy/bootstrap_access.py
     import oauth_clients
+    import platform_procedures
     from configure_mcp_auth import ConfigError, NoRedirect
 
 SETTINGS = Path(__file__).resolve().parent / "config" / "production.env"
@@ -116,6 +118,9 @@ class Owner:
 
     def headers(self):
         return {"apikey": self.publishable, "Authorization": f"Bearer {self.access}"}
+
+    def get(self, path):
+        return request(f"{self.base}/rest/v1/{path}", self.headers(), what=path.split("?")[0] + " read")
 
     def rpc(self, name, args):
         return request(f"{self.base}/rest/v1/rpc/{name}", self.headers(), "POST", args, what=f"{name}")
@@ -222,6 +227,13 @@ def main(argv=None, env=os.environ, ask=None, secret_input=getpass.getpass):
             print("\n== Workspace")
             workspace, how = choose_workspace(owner, args.workspace, args.slug, ask)
             print(f"  {workspace['name']} ({workspace['slug']}): {how}, you are {workspace['role']}.")
+
+            print("\n== Platform procedures (registry/process-kinds)")
+            if workspace["role"] in ("owner", "admin"):
+                for key, status in platform_procedures.install(owner, workspace["id"]):
+                    print(f"  {key:<20} {status}")
+            else:
+                print("  Skipped: only an owner or admin installs them.")
 
             mcp = f"https://{args.project_ref}.supabase.co/functions/v1/mcp"
             print(f"\n== MCP access\n  MCP URL: {mcp}")
