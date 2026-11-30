@@ -10,8 +10,8 @@ on:
       target:
         description: What to deploy
         type: choice
-        options: [all, backend, identity, verify]
-        default: all
+        options: [auth, all, backend, identity, verify]
+        default: auth
 permissions:
   contents: read
 concurrency:
@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.plan.outputs.backend }}
+      auth: ${{ steps.plan.outputs.auth }}
       identity: ${{ steps.plan.outputs.identity }}
       run: ${{ steps.plan.outputs.run }}
     steps:
@@ -36,11 +37,12 @@ jobs:
           TARGET: ${{ inputs.target }}
           BEFORE: ${{ github.event.before }}
         run: |
-          backend=false; identity=false; run=false
+          backend=false; auth=false; identity=false; run=false
           if [[ "$EVENT" == workflow_dispatch ]]; then
             case "$TARGET" in
               all) backend=true; identity=true ;;
               backend) backend=true ;;
+              auth) auth=true ;;
               identity) identity=true ;;
             esac
             run=true
@@ -56,7 +58,7 @@ jobs:
             if [[ "$backend" == true || "$identity" == true ]]; then run=true; fi
             printf 'Changed files:\n%s\n' "$files"
           fi
-          printf 'backend=%s\nidentity=%s\nrun=%s\n' "$backend" "$identity" "$run" | tee -a "$GITHUB_OUTPUT"
+          printf 'backend=%s\nauth=%s\nidentity=%s\nrun=%s\n' "$backend" "$auth" "$identity" "$run" | tee -a "$GITHUB_OUTPUT"
   deploy:
     needs: plan
     if: needs.plan.outputs.run == 'true'
@@ -86,6 +88,14 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SMTP_PASSWORD: ${{ secrets.CLOUDFLARE_SMTP_TOKEN }}
+      - name: Auth (no database password)
+        id: auth
+        if: needs.plan.outputs.auth == 'true'
+        run: bash ops/deploy/deploy.sh auth
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SMTP_PASSWORD: ${{ secrets.CLOUDFLARE_SMTP_TOKEN }}
       - name: Identity
         id: identity
         if: needs.plan.outputs.identity == 'true'
@@ -103,6 +113,7 @@ jobs:
         env:
           RESOLVE: ${{ steps.resolve.outcome }}
           BACKEND: ${{ steps.backend.outcome }}
+          AUTH: ${{ steps.auth.outcome }}
           IDENTITY: ${{ steps.identity.outcome }}
           VERIFY: ${{ steps.verify.outcome }}
         run: |
@@ -112,6 +123,7 @@ jobs:
             echo "|---|---|"
             echo "| Resolve | ${RESOLVE:-skipped} |"
             echo "| Backend | ${BACKEND:-skipped} |"
+            echo "| Auth | ${AUTH:-skipped} |"
             echo "| Identity | ${IDENTITY:-skipped} |"
             echo "| Verify | ${VERIFY:-skipped} |"
             echo

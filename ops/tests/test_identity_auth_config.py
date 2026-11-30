@@ -124,3 +124,45 @@ class IdentityPageCheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SMTP = {"smtp_admin_email": "no-reply@example.test", "smtp_sender_name": "mini-ID",
+        "smtp_host": "smtp.mx.cloudflare.net", "smtp_port": "465", "smtp_user": "api_token"}
+
+
+class CloudflareSmtpTest(unittest.TestCase):
+    def run_apply(self, responses, password="cf-email-sending-token", rotate=False):
+        args = Namespace(mode="apply", project_ref=REF, identity_origin=ORIGIN, passkeys="on",
+                         smtp_sender="no-reply@example.test", smtp_name="mini-ID", rotate_smtp=rotate)
+        output = io.StringIO()
+        env = {"SMTP_PASSWORD": password} if password else {}
+        with patch.dict("os.environ", env, clear=False), \
+             patch.object(identity, "request_json", side_effect=responses) as request, \
+             patch.object(identity, "check_identity"), redirect_stdout(output):
+            if not password:
+                import os; os.environ.pop("SMTP_PASSWORD", None)
+            identity.configure(args, "synthetic-management-token")
+        return request.call_args_list, output.getvalue()
+
+    def test_first_setup_sends_the_password_once_and_never_prints_it(self):
+        live = {**DEFAULTS, **DESIRED}
+        calls, out = self.run_apply([live, None, {**live, **SMTP, "smtp_port": 465}])
+        sent = calls[1].kwargs["data"]
+        self.assertEqual(sent["smtp_pass"], "cf-email-sending-token")
+        self.assertEqual({k: sent[k] for k in SMTP}, SMTP)
+        self.assertNotIn("cf-email-sending-token", out)
+
+    def test_unchanged_smtp_does_not_resend_the_password(self):
+        live = {**DEFAULTS, **DESIRED, **SMTP, "smtp_port": 465}
+        calls, out = self.run_apply([live])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("already points", out)
+
+    def test_rotation_resends_only_the_password(self):
+        live = {**DEFAULTS, **DESIRED, **SMTP}
+        calls, _ = self.run_apply([live, None, live], rotate=True)
+        self.assertEqual(calls[1].kwargs["data"], {"smtp_pass": "cf-email-sending-token"})
+
+    def test_missing_password_stops_before_any_change(self):
+        with self.assertRaises(ConfigError):
+            self.run_apply([{**DEFAULTS, **DESIRED}], password=None)
