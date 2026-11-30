@@ -12,3 +12,6 @@ coverage/
 .next/
 *.tsbuildinfo
 __pycache__/
+
+# Configuração pública de build do mini-ID (sem segredos)
+!apps/identity/.env.production
