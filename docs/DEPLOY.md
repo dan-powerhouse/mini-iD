@@ -14,6 +14,17 @@ Inside a checkout, `bash scripts/go-live.sh` does the same.
 
 Secrets already in GitHub (environment or repository level) are kept. For a missing one it asks for the [Supabase access token](https://supabase.com/dashboard/account/tokens) or the [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) (**Edit Cloudflare Workers** template, your account only), checks it against its API, and sets a new random database password on Supabase without showing it. It creates the `production` environment (you as required reviewer, `main` only), creates the `workers.dev` subdomain if needed, offers to delete an unused `SUPABASE_SECRET_KEY`, offers to merge the open deploy pull requests and approve the first deploy, and finally protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`).
 
+### Workspace and MCP access (go-live step 5/5)
+
+`python3 scripts/bootstrap_access.py` (also offered as the last go-live step) gets the MCP working for Claude and ChatGPT. Run it on your own computer, not in CI: it asks for your account email, which must not appear in the public Actions logs. It asks for the Supabase access token, hidden, when `SUPABASE_ACCESS_TOKEN` is not set.
+
+1. Makes the OAuth apps match `deploy/oauth-clients.json`.
+2. Opens a short-lived session as you: a sign-in link from the Auth admin API is exchanged at once for a session (no email). The session is kept in memory and signed out at the end.
+3. Through the public Data API with that session, the same calls the Registry makes: `workspace_create` (or reuse of your only workspace; `--slug` picks one), then `oauth_grant_issue` for each app: all 19 delegable operations (reads only for a viewer), valid 89 days.
+4. A grant needs your consent to the app first (until C05 moves this into the consent screen). The script prints the MCP URL and each Client ID with where to paste them, waits up to 10 minutes (`--wait`) while you connect and approve, and grants each app as soon as you do. Then reconnect the app once: its first token was issued before the grant.
+
+Run it again to add an app or to renew the grants. Exit code 3 means some app was not approved yet.
+
 ## What runs
 
 | Change on `main` | Deployed |
