@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Deploy mini system to production. The same script runs locally and in GitHub Actions
+# Deploy mini-ID (identity) to production. The same script runs locally and in GitHub Actions
 # (.github/workflows/deploy.yml), with the same settings file and pinned tool versions.
 #
 #   bash ops/deploy/deploy.sh all       [--dry-run]   resolve, backend, identity, verify
 #   bash ops/deploy/deploy.sh resolve   [--dry-run]   find the Cloudflare account and workers.dev origin
-#   bash ops/deploy/deploy.sh backend   [--dry-run]   migrations, Edge Functions, secrets, Auth, OAuth apps
+#   bash ops/deploy/deploy.sh backend   [--dry-run]   migrations, token hook, Auth, OAuth apps
 #   bash ops/deploy/deploy.sh identity  [--dry-run]   build and publish the Identity Worker
 #   bash ops/deploy/deploy.sh verify    [--dry-run]   read-only checks of the live deployment
 #
@@ -22,7 +22,6 @@ cd "$(dirname "$0")/../.."
 source ops/deploy/lib/prereqs.sh
 
 SUPABASE_CLI_VERSION=2.76.8        # same as the CI database gates
-FUNCTIONS=(mcp import export publish exchange-cleanup)
 SETTINGS=ops/deploy/config/production.env
 
 usage() { echo 'Usage: bash ops/deploy/deploy.sh <all|resolve|backend|identity|verify> [--dry-run]' >&2; exit 2; }
@@ -105,47 +104,19 @@ supabase_credentials() {
 
 deploy_backend() {
   supabase_credentials
-  step 'Backend 1/6 Database migrations'
+  step 'Backend 1/4 Database migrations'
   run supabase_cli link --project-ref "$ref"
   # Lists the pending migrations; asks locally, and the environment approval covers CI.
   if $ci; then run supabase_cli db push --yes; else run supabase_cli db push; fi
 
-  step 'Backend 2/6 Exchange-cleanup secret (Edge secret and Vault)'
-  if $dry; then
-    echo '  [dry-run] generate a random secret; set EXCHANGE_CLEANUP_SECRET; upsert Vault project_url and exchange_cleanup_secret'
-  else
-    local secret envfile
-    secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-    $ci && echo "::add-mask::${secret}"
-    # Passed through a 0600 temp file so it never appears in the process list.
-    envfile="$(mktemp)"; chmod 600 "$envfile"
-    printf 'EXCHANGE_CLEANUP_SECRET=%s\n' "$secret" > "$envfile"
-    supabase_cli secrets set --project-ref "$ref" --env-file "$envfile" >/dev/null || { rm -f "$envfile"; fail 'could not set the Edge secret'; }
-    rm -f "$envfile"
-    EXCHANGE_CLEANUP_SECRET="$secret" PROJECT_REF="$ref" PROJECT_URL="$project_url" python3 ops/deploy/deploy_vault.py
-  fi
+  # Passos de Edge Functions (exchange-cleanup secret e as 5 funções do registry)
+  # ficaram no repo mini-system: são do mini-registry, não da identidade.
 
-  step 'Backend 3/6 Edge Functions'
-  # config.toml keeps the functions disabled for the local stack and CI, and the CLI skips disabled
-  # functions, so publish from a temporary workdir whose config enables exactly these five.
-  # Each function authenticates its own callers (config.toml sets verify_jwt = false).
-  local workdir=""
-  if ! $dry; then
-    workdir="$(mktemp -d)"
-    mkdir -p "$workdir/supabase"
-    cp -R supabase/functions "$workdir/supabase/functions"
-    python3 ops/deploy/functions_deploy_config.py "$workdir/supabase/config.toml" "${FUNCTIONS[@]}"
-  fi
-  for name in "${FUNCTIONS[@]}"; do
-    run supabase_cli --workdir "${workdir:-<copy of supabase/>}" functions deploy "$name" --project-ref "$ref" --no-verify-jwt --use-api
-  done
-  [[ -n "$workdir" && -d "$workdir/supabase" ]] && rm -rf -- "$workdir"
-
-  step 'Backend 4/6 MCP access-token hook'
+  step 'Backend 2/4 MCP access-token hook'
   run python3 ops/deploy/configure_mcp_auth.py plan --project-ref "$ref"
   run python3 ops/deploy/configure_mcp_auth.py apply --project-ref "$ref"
 
-  step 'Backend 5/6 Auth URLs, OAuth server and passkeys for the Identity'
+  step 'Backend 3/4 Auth URLs, OAuth server and passkeys for the Identity'
   if identity_known; then
     run python3 ops/deploy/configure_identity_auth.py plan --project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS"
     run python3 ops/deploy/configure_identity_auth.py apply --project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS"
@@ -153,7 +124,7 @@ deploy_backend() {
     echo "  Skipped: the Identity origin is not known yet (run resolve first, or deploy all)."
   fi
 
-  step 'Backend 6/6 OAuth apps (ops/deploy/config/oauth-clients.json)'
+  step 'Backend 4/4 OAuth apps (ops/deploy/config/oauth-clients.json)'
   if identity_known; then
     run python3 ops/deploy/oauth_clients.py apply --project-ref "$ref"
   else
