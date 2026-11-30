@@ -1,11 +1,10 @@
 name: Deploy
-# Production deployment, automatic on every push to main and available as a manual button.
-# The plan job (no secrets) picks the parts that changed; the deploy job runs the same
-# ops/deploy/deploy.sh as a local deploy. Secrets live only in the protected "production"
-# environment (required reviewer, main only) and reach only the step that needs them.
+# Production deployment — MANUAL ONLY in mini-ID (Actions → Deploy → Run workflow).
+# Automatic deploy on push was turned off during the move from mini-system:
+# the "production" environment and its secrets do not exist in this repo yet,
+# and Backend steps 2–3 (Edge Functions) belong to the registry in mini-system.
+# The deploy job runs the same ops/deploy/deploy.sh as a local deploy.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       target:
