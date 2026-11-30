@@ -1,31 +1,53 @@
 # Deploy
 
-One script deploys production, locally or from GitHub Actions, with the same settings and tool versions.
+Production deploys run automatically: every push to `main` deploys the parts that changed, after one approval in GitHub. The same script runs locally with the same settings and tool versions.
+
+## One-time setup
+
+1. Supabase: create an access token (Account → Access Tokens) and know the database password.
+2. Cloudflare: create an API token from the **Edit Cloudflare Workers** template, limited to your account. Open Workers & Pages once so the account has a `workers.dev` subdomain.
+3. On your computer, signed in to the GitHub CLI as a repository admin:
+
+   ```sh
+   bash scripts/setup-github.sh
+   ```
+
+   It creates the `production` environment (you as required reviewer, `main` only), asks for the three tokens at a hidden prompt, checks the Supabase and Cloudflare tokens against their APIs, stores them as environment secrets, and protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`). Safe to rerun, for example to rotate a token.
+
+## What runs
+
+| Change on `main` | Deployed |
+|---|---|
+| `supabase/**` | backend |
+| `apps/identity/**` | Identity |
+| `deploy/**`, deploy scripts, the deploy workflow | both |
+| anything else | nothing |
+
+Every deploy starts by resolving the Cloudflare account and the Identity origin from the token, and ends with `verify`. The run page shows a summary. **Actions → Deploy → Run workflow** deploys on demand (`all`, `backend`, `identity` or `verify`).
 
 | Part | What `scripts/deploy.sh` does |
 |---|---|
+| `resolve` | Cloudflare account and `https://mini-identity.<subdomain>.workers.dev`, unless set in the settings file |
 | `backend` | `supabase link` and `db push` (no reset, no seed), exchange-cleanup secret in Edge secrets and Vault, five Edge Functions, MCP access-token hook, Auth URLs, OAuth server and passkeys for the Identity origin |
-| `identity` | Builds `apps/identity` for Cloudflare Workers (OpenNext) and publishes it on the Identity custom domain |
+| `identity` | Builds `apps/identity` for Cloudflare Workers (OpenNext) and publishes it on `workers.dev` or a custom domain |
 | `verify` | Read-only: hook, OAuth server, OIDC, JWKS, MCP discovery, Auth settings and the live sign-in page |
-| `all` | `backend`, then `identity`, then `verify` |
+| `all` | All of the above, in order |
 
 ## Settings and secrets
 
-Public settings live in [`deploy/production.env`](../deploy/production.env): project ref, publishable key, Identity origin, passkeys switch and Cloudflare account ID. The file is committed and read as data, never executed.
+Public settings live in [`deploy/production.env`](../deploy/production.env) and are read as data, never executed. To move the Identity to a custom domain, set `IDENTITY_ORIGIN` there and merge; users whose passkey stops working are asked to sign in by email and create a new one.
 
-| Secret | Used by | GitHub (environment `production`) | Local |
+| Secret | Steps | GitHub (environment `production`) | Local run |
 |---|---|---|---|
 | `SUPABASE_ACCESS_TOKEN` | backend, verify | environment secret | environment variable or hidden prompt |
 | `SUPABASE_DB_PASSWORD` | backend, verify | environment secret | environment variable or hidden prompt |
-| `CLOUDFLARE_API_TOKEN` | identity | environment secret | not needed: `npx wrangler login` |
+| `CLOUDFLARE_API_TOKEN` | resolve, identity | environment secret | environment variable or hidden prompt |
 
-Secrets are never written to the repository, printed or passed on a command line. In GitHub Actions each secret reaches only the step that needs it. The generated exchange-cleanup secret is masked in logs and rotated on every backend deploy.
+Secrets are never written to the repository, printed or passed on a command line, and each reaches only the step that needs it. The generated exchange-cleanup secret is masked in logs and rotated on every backend deploy.
 
-## Run
+## Local run
 
-From GitHub: **Actions → Deploy → Run workflow** on `main`, choose the part, then approve the `production` environment.
-
-Locally, from a clean `main` that matches GitHub:
+From a clean `main` that matches GitHub:
 
 ```sh
 bash scripts/deploy.sh all --dry-run   # list the steps
