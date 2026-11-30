@@ -4,13 +4,15 @@ Production deploys run automatically: every push to `main` deploys the parts tha
 
 ## Go live (one time)
 
-Create two tokens, then run one command in the mini-system checkout with the [GitHub CLI](https://cli.github.com):
+Works on a new computer (macOS or Debian/Ubuntu): the script installs what is missing (Homebrew on macOS, Git, GitHub CLI, Python 3.11+), asking first, then clones the repository to `~/mini-system`.
 
-1. [Supabase access token](https://supabase.com/dashboard/account/tokens).
-2. [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) from the **Edit Cloudflare Workers** template, limited to your account.
-3. `bash scripts/go-live.sh`
+```sh
+curl -fsSLo go-live.sh https://raw.githubusercontent.com/dan-powerhouse/mini-system/main/scripts/go-live.sh && bash go-live.sh
+```
 
-The script creates the `production` environment (you as required reviewer, `main` only), checks both tokens against their APIs, sets a new random database password on Supabase and stores it without showing it, creates the `workers.dev` subdomain if the account has none, offers to merge the open deploy pull requests and approve the first deploy, and finally protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`). Rerun it to rotate a token.
+Inside a checkout, `bash scripts/go-live.sh` does the same.
+
+Secrets already in GitHub (environment or repository level) are kept. For a missing one it asks for the [Supabase access token](https://supabase.com/dashboard/account/tokens) or the [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) (**Edit Cloudflare Workers** template, your account only), checks it against its API, and sets a new random database password on Supabase without showing it. It creates the `production` environment (you as required reviewer, `main` only), creates the `workers.dev` subdomain if needed, offers to delete an unused `SUPABASE_SECRET_KEY`, offers to merge the open deploy pull requests and approve the first deploy, and finally protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`).
 
 ## What runs
 
@@ -45,7 +47,7 @@ Secrets are never written to the repository, printed or passed on a command line
 
 ## Local run
 
-From a clean `main` that matches GitHub:
+From a clean `main` that matches GitHub (missing tools are installed first, asking):
 
 ```sh
 bash scripts/deploy.sh all --dry-run   # list the steps
