@@ -50,7 +50,7 @@ jobs:
               files='(unknown range: deploy everything)'; backend=true; identity=true
             else
               files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
-              shared='^(deploy/|scripts/(deploy\.sh|deploy_vault\.py|cloudflare_resolve\.py|configure_[a-z_]+\.py)$|\.github/workflows/deploy\.yml$)'
+              shared='^(deploy/|scripts/(deploy\.sh|deploy_vault\.py|cloudflare_resolve\.py|oauth_clients\.py|functions_deploy_config\.py|configure_[a-z_]+\.py|lib/prereqs\.sh)$|\.github/workflows/deploy\.yml$)'
               if grep -Eq "$shared|^supabase/" <<< "$files"; then backend=true; fi
               if grep -Eq "$shared|^apps/identity/" <<< "$files"; then identity=true; fi
             fi

@@ -28,7 +28,7 @@ Every deploy starts by resolving the Cloudflare account and the Identity origin 
 | Part | What `scripts/deploy.sh` does |
 |---|---|
 | `resolve` | Cloudflare account and `https://mini-identity.<subdomain>.workers.dev`, unless set in the settings file |
-| `backend` | `supabase link` and `db push` (no reset, no seed), exchange-cleanup secret in Edge secrets and Vault, five Edge Functions, MCP access-token hook, Auth URLs, OAuth server and passkeys for the Identity origin |
+| `backend` | `supabase link` and `db push` (no reset, no seed), exchange-cleanup secret in Edge secrets and Vault, five Edge Functions, MCP access-token hook, Auth URLs, OAuth server and passkeys for the Identity origin, and the OAuth apps in [`deploy/oauth-clients.json`](../deploy/oauth-clients.json) (public clients with PKCE; their client IDs appear in the run summary) |
 | `identity` | Builds `apps/identity` for Cloudflare Workers (OpenNext) and publishes it on `workers.dev` or a custom domain |
 | `verify` | Read-only: hook, OAuth server, OIDC, JWKS, MCP discovery, Auth settings and the live sign-in page |
 | `all` | All of the above, in order |
