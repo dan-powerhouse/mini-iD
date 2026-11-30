@@ -12,6 +12,13 @@
       "redirect_uris": [
         "https://chatgpt.com/connector_platform_oauth_redirect"
       ]
+    },
+    {
+      "client_name": "Powerhouse Lab · Claude",
+      "redirect_uris": [
+        "https://claude.ai/api/mcp/auth_callback"
+      ],
+      "audience": "https://lab.danpowerhouse.com/mcp"
     }
   ]
 }

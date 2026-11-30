@@ -20,12 +20,8 @@ O mini-ID responde duas perguntas: **quem é você** e **por qual app você entr
 
 ## Como um app novo passa a usar o mini-ID
 
-1. **Cliente OAuth** no Supabase (*Authentication → OAuth Server*): público, com o endereço de retorno do app (para o Claude: `https://claude.ai/api/mcp/auth_callback`). Anote o *client id* em `ops/deploy/config/oauth-clients.json`.
-2. **Audiência** (uma linha, no SQL do Supabase):
-   ```sql
-   insert into private.oauth_client_audience (client_id, audience, note)
-   values ('<client id>', 'https://app.exemplo.com/mcp', 'Nome do app');
-   ```
+1. **Uma entrada em `ops/deploy/config/oauth-clients.json`:** nome (aparece na tela de consentimento), endereço de retorno (Claude: `https://claude.ai/api/mcp/auth_callback`) e `audience` (o endereço do app, ex.: `https://app.exemplo.com/mcp`).
+2. **Push e Actions → Deploy → Run workflow → `auth`.** O deploy cria o cliente público, grava a audiência em `private.oauth_client_audience` e mostra o *client id* no resumo da execução.
 3. **No app:** aceitar só tokens com `iss` = `https://yhxvckavuwghgzbqrcxm.supabase.co/auth/v1`, `aud` = o endereço dele e `client_id` = o dele, conferidos pelas chaves públicas (`/auth/v1/.well-known/jwks.json`). A pessoa é o `sub` (UUID). Quem pode o quê é tabela do próprio app.
 
 O mini-ID não avisa os apps sobre cadastros: cada app conhece a pessoa quando ela entra nele (e autoriza).
@@ -45,7 +41,9 @@ A página `/admin` usa `public.identity_admin_overview()`, que confere a marca n
 - **OAuth Server:** ligado, caminho de autorização `/oauth/consent`, registro dinâmico desligado.
 - **Passkeys:** RP ID `id.danpowerhouse.com`, origem `https://id.danpowerhouse.com`, nome `mini-ID`. Passkeys ficam presas ao RP ID: trocar o domínio exige recriá-las.
 - **Hook de token:** `private.mcp_access_token_hook` (audiência por app, depois o caminho do registry).
-- **E-mail:** ainda o envio padrão do Supabase (só para testes). Próximo passo: SMTP do Cloudflare Email Sending.
+- **E-mail:** Cloudflare Email Sending por SMTP (`smtp.mx.cloudflare.net:465`, usuário `api_token`), remetente `mini-ID <no-reply@danpowerhouse.com>`. A senha é o segredo do GitHub `CLOUDFLARE_API_TOKEN` (só *Email Sending: Edit*). No plano gratuito do Workers só chegam e-mails a destinos verificados na conta Cloudflare; para qualquer pessoa, Workers Paid.
+- **Tudo isso é código:** `Actions → Deploy → Run workflow → auth` aplica hook, URLs, OAuth, passkeys, SMTP e clientes OAuth com a audiência (`ops/deploy/deploy.sh auth`).
+- **Recebimento:** Email Routing em `danpowerhouse.com` encaminha `contato@`, `dan@`, `security@`, `privacidade@`, `postmaster@` e `abuse@` para o iCloud; `no-reply@` não recebe.
 
 ## Legado
 

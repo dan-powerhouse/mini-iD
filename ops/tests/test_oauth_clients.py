@@ -19,7 +19,16 @@ CHATGPT = {"client_name": "ChatGPT", "client_id": "chatgpt-id", "token_endpoint_
            "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]}
 
 
+BASE = [{"client_name": "Claude", "redirect_uris": CLAUDE["redirect_uris"]},
+        {"client_name": "ChatGPT", "redirect_uris": CHATGPT["redirect_uris"]}]
+
+
 class OAuthClientsTest(unittest.TestCase):
+    def setUp(self):
+        pinned = patch.object(oc, "desired_clients", return_value=BASE)
+        pinned.start()
+        self.addCleanup(pinned.stop)
+
     def run_sync(self, mode, responses):
         out = io.StringIO()
         with patch.object(oc, "call", side_effect=responses) as api, redirect_stdout(out):
@@ -78,3 +87,44 @@ class OAuthClientsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+LAB_ID = "1b2c3d4e-0000-4000-8000-00000000abcd"
+LAB = {"client_name": "Powerhouse Lab · Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+       "audience": "https://lab.danpowerhouse.com/mcp"}
+
+
+class AudienceTest(unittest.TestCase):
+    run_sync = OAuthClientsTest.run_sync
+
+    def wanted(self, clients):
+        return patch.object(oc, "desired_clients", return_value=clients)
+
+    def test_new_client_gets_its_audience_in_the_same_apply(self):
+        with self.wanted([LAB]):
+            self.run_sync("apply", [KEYS, {"clients": []}, {"client_id": LAB_ID}, None])
+        method, url, body = self.calls[3]
+        self.assertEqual((method, url), ("POST", f"https://api.supabase.com/v1/projects/{REF}/database/query"))
+        self.assertIn(f"'{LAB_ID}'::uuid, 'https://lab.danpowerhouse.com/mcp'", body["query"])
+        self.assertIn("aud https://lab.danpowerhouse.com/mcp", self.output)
+
+    def test_plan_does_not_touch_the_audience(self):
+        with self.wanted([LAB]):
+            self.run_sync("plan", [KEYS, {"clients": []}])
+        self.assertEqual([c[0] for c in self.calls], ["GET", "GET"])
+
+    def test_bad_audience_is_rejected_before_any_call(self):
+        bad = {**LAB, "audience": "https://lab.example/mcp'; drop table x;--"}
+        path = os.path.join(tempfile.mkdtemp(), "c.json")
+        with open(path, "w") as f:
+            import json; json.dump({"clients": [bad]}, f)
+        with patch.object(oc, "CLIENTS", __import__("pathlib").Path(path)), self.assertRaises(ConfigError):
+            oc.desired_clients()
+
+
+class RepositoryListTest(unittest.TestCase):
+    def test_real_list_has_the_lab_client_with_its_audience(self):
+        clients = {c["client_name"]: c for c in oc.desired_clients()}
+        self.assertEqual(list(clients), ["Claude", "ChatGPT", "Powerhouse Lab · Claude"])
+        self.assertEqual(clients["Powerhouse Lab · Claude"]["audience"], "https://lab.danpowerhouse.com/mcp")
+        self.assertNotIn("audience", clients["Claude"])  # registry client keeps the old hook path

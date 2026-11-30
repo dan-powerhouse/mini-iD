@@ -25,6 +25,8 @@ except ImportError:  # run as python3 ops/deploy/oauth_clients.py
     from configure_mcp_auth import ConfigError, NoRedirect
 
 CLIENTS = Path(__file__).resolve().parent / "config" / "oauth-clients.json"
+AUDIENCE = re.compile(r"https://[a-z0-9.-]+(:[0-9]+)?(/[^?#'\s]*)?")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 PUBLIC = {"token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"],
           "response_types": ["code"]}
 
@@ -60,6 +62,9 @@ def desired_clients():
         if (not isinstance(uris, list) or not uris
                 or not all(isinstance(u, str) and re.fullmatch(r"https://[^\s#]+", u) for u in uris)):
             raise ConfigError(f"{name}: redirect_uris must be a list of https URLs.")
+        audience = client.get("audience")
+        if audience is not None and (not isinstance(audience, str) or not AUDIENCE.fullmatch(audience)):
+            raise ConfigError(f"{name}: audience must be the app's https URL (for example its /mcp endpoint).")
         names.add(name)
     return clients
 
@@ -75,6 +80,20 @@ def secret_key(ref, token):
         if isinstance(key, dict) and key.get("name") == "service_role" and key.get("api_key"):
             return key["api_key"]
     raise ConfigError("The project has no secret API key the deploy can use.")
+
+
+def set_audience(ref, token, client_id, audience, name):
+    """Tokens of this client carry aud=<audience> (private.oauth_client_audience, used by the token hook)."""
+    if not UUID.fullmatch(str(client_id)):
+        raise ConfigError(f"{name}: unexpected client id; audience not set.")
+    note = name.replace("'", "''")
+    query = ("insert into private.oauth_client_audience (client_id, audience, note) "
+             f"values ('{client_id}'::uuid, '{audience}', '{note}') "
+             "on conflict (client_id) do update set audience = excluded.audience, note = excluded.note "
+             "where private.oauth_client_audience.audience is distinct from excluded.audience "
+             "or private.oauth_client_audience.note is distinct from excluded.note")
+    call(f"https://api.supabase.com/v1/projects/{ref}/database/query", {"Authorization": f"Bearer {token}"},
+         "POST", {"query": query}, what=f"Set the token audience of {name}")
 
 
 def sync(args, token):
@@ -107,13 +126,16 @@ def sync(args, token):
         elif args.mode == "apply" and action == "update":
             call(f"{admin}/{client_id}", headers, "PUT",
                  {"redirect_uris": uris, "token_endpoint_auth_method": "none"}, what=f"Update OAuth client {name}")
+        if args.mode == "apply" and client.get("audience") and client_id:
+            set_audience(args.project_ref, token, client_id, client["audience"], name)
         rows.append((name, action if args.mode == "plan" else {"create": "created", "update": "updated"}.get(action, action),
-                     client_id or "(assigned on apply)", ", ".join(uris)))
+                     client_id or "(assigned on apply)", ", ".join(uris) + (f" · aud {client['audience']}" if client.get("audience") else "")))
     unmanaged = sorted(set(existing) - {c["client_name"] for c in wanted})
 
-    print(f"{'App':<10} {'Status':<10} {'Client ID':<38} Redirect URIs")
+    width = max([10] + [len(r[0]) for r in rows])
+    print(f"{'App':<{width}} {'Status':<10} {'Client ID':<38} Redirect URIs")
     for row in rows:
-        print(f"{row[0]:<10} {row[1]:<10} {row[2]:<38} {row[3]}")
+        print(f"{row[0]:<{width}} {row[1]:<10} {row[2]:<38} {row[3]}")
     if unmanaged:
         print("Not in ops/deploy/config/oauth-clients.json (left as they are): " + ", ".join(map(str, unmanaged)))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
