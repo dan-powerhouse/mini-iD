@@ -1,0 +1,7 @@
+{
+  "_comment": "OAuth apps allowed to sign in to the mini system MCP. Public clients (PKCE, no secret). Applied by ops/deploy/oauth_clients.py during the backend deploy. Add an app here; never remove one without revoking its grants.",
+  "clients": [
+    {"client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]},
+    {"client_name": "ChatGPT", "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"]}
+  ]
+}

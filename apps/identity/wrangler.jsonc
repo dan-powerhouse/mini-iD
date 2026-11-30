@@ -1,4 +1,4 @@
-// Identity on Cloudflare Workers (OpenNext). Deploy with scripts/deploy-identity.sh,
+// Identity on Cloudflare Workers (OpenNext). Deploy with ops/deploy/deploy.sh identity,
 // which adds the custom-domain route for IDENTITY_ORIGIN; this file holds no secrets.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
