@@ -2,17 +2,15 @@
 
 Production deploys run automatically: every push to `main` deploys the parts that changed, after one approval in GitHub. The same script runs locally with the same settings and tool versions.
 
-## One-time setup
+## Go live (one time)
 
-1. Supabase: create an access token (Account → Access Tokens) and know the database password.
-2. Cloudflare: create an API token from the **Edit Cloudflare Workers** template, limited to your account. Open Workers & Pages once so the account has a `workers.dev` subdomain.
-3. On your computer, signed in to the GitHub CLI as a repository admin:
+Create two tokens, then run one command in the mini-system checkout with the [GitHub CLI](https://cli.github.com):
 
-   ```sh
-   bash scripts/setup-github.sh
-   ```
+1. [Supabase access token](https://supabase.com/dashboard/account/tokens).
+2. [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) from the **Edit Cloudflare Workers** template, limited to your account.
+3. `bash scripts/go-live.sh`
 
-   It creates the `production` environment (you as required reviewer, `main` only), asks for the three tokens at a hidden prompt, checks the Supabase and Cloudflare tokens against their APIs, stores them as environment secrets, and protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`). Safe to rerun, for example to rotate a token.
+The script creates the `production` environment (you as required reviewer, `main` only), checks both tokens against their APIs, sets a new random database password on Supabase and stores it without showing it, creates the `workers.dev` subdomain if the account has none, offers to merge the open deploy pull requests and approve the first deploy, and finally protects `main` (pull requests, required checks `database`, `postgres-regression`, `mcp-typecheck`, `identity`, `gitleaks`). Rerun it to rotate a token.
 
 ## What runs
 
