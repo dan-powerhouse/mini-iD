@@ -11,3 +11,4 @@ coverage/
 .vercel/
 .next/
 *.tsbuildinfo
+__pycache__/

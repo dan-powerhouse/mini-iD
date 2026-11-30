@@ -1,0 +1,8 @@
+# Default gitleaks rules plus one explicit exception: Supabase publishable keys are public by
+# design (they ship in the browser bundle). Secret keys (sb_secret_...) remain detected.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Supabase publishable keys are public"
+regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']

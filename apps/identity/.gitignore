@@ -2,3 +2,7 @@
 node_modules/
 .env.local
 *.tsbuildinfo
+.open-next/
+.wrangler/
+wrangler.deploy.jsonc
+.dev.vars*

@@ -1,6 +1,9 @@
 import { buildCallbackUrl } from "./auth-flow.mjs";
 
 
+// What to do when a passkey stops working: passkeys belong to the address (domain) where they were
+// created, so after mini system moves to a new address the old ones are no longer offered or accepted.
+const renewHint = "continue with email below, then create a new passkey";
 const messages = {
   cancelled: "The passkey request was cancelled.",
   interrupted: "The passkey request didn’t complete. Try again.",
@@ -8,6 +11,20 @@ const messages = {
   expired: "The request expired. Try again.",
   failure: "Identity could not be verified.",
 };
+const signInMessages = {
+  ...messages,
+  interrupted: `The passkey request didn’t complete. Try again. If no passkey appeared, it may belong to a previous address of mini system or have been removed: ${renewHint}.`,
+  "not-recognized": `This passkey isn’t recognized at this address. Passkeys stop working when mini system moves to a new address or when they are removed: ${renewHint}.`,
+  "wrong-address": "Passkeys can’t be used at this address yet. Continue with email below.",
+  failure: `Your passkey couldn’t be verified. Try again, or ${renewHint}.`,
+};
+const registrationMessages = {
+  ...messages,
+  "already-registered": "This device already has a passkey for mini system at this address. Use it the next time you sign in.",
+  "wrong-address": "Passkeys can’t be created at this address. You can keep signing in with email.",
+};
+// Sign-in failures where an email link followed by a new passkey is the way forward.
+const renewable = new Set(["interrupted", "not-recognized", "wrong-address", "failure"]);
 
 function isRateLimited(error) {
   return error?.status === 429 || error?.code === "over_request_rate_limit";
@@ -33,14 +50,16 @@ function magicLinkResult(error, requestFailed = false) {
   return { ok: true, kind: "link-sent" };
 }
 
-function passkeyFailure(error) {
+/** @param {any} error @param {"sign-in" | "registration"} operation */
+function passkeyFailure(error, operation = "sign-in") {
   const code = String(error?.code ?? "").toLowerCase();
   const message = String(error?.message ?? "").toLowerCase();
   const name = String(error?.name ?? "").toLowerCase();
   const cause = String(error?.originalError?.name ?? error?.cause?.name ?? "").toLowerCase();
+  const named = (value) => name === value || cause === value;
 
   let kind = "failure";
-  if (name === "aborterror" || cause === "aborterror" || code.includes("cancel") || code.includes("abort")) {
+  if (named("aborterror") || code.includes("cancel") || code.includes("abort")) {
     kind = "cancelled";
   } else if (
     code === "passkey_disabled" ||
@@ -51,11 +70,24 @@ function passkeyFailure(error) {
     kind = "unavailable";
   } else if (code.includes("expired") || message.includes("challenge expired")) {
     kind = "expired";
-  } else if (name === "notallowederror" || cause === "notallowederror") {
+  } else if (named("securityerror")) {
+    // The relying party ID does not match this page's domain (configuration, not the user).
+    kind = "wrong-address";
+  } else if (operation === "registration" && (named("invalidstateerror") || code.includes("already_registered") || code.includes("already_exists"))) {
+    kind = "already-registered";
+  } else if (operation === "sign-in" && (code.includes("not_found") || code.includes("unknown_credential") || code === "invalid_credentials")) {
+    kind = "not-recognized";
+  } else if (named("notallowederror")) {
     kind = "interrupted";
   }
 
-  return /** @type {const} */ ({ ok: false, kind, message: messages[kind] });
+  const text = operation === "registration" ? registrationMessages : signInMessages;
+  return /** @type {const} */ ({
+    ok: false,
+    kind,
+    message: text[kind] ?? messages.failure,
+    renew: operation === "sign-in" && renewable.has(kind),
+  });
 }
 
 /**
@@ -126,17 +158,17 @@ export function createIdentityAdapter({
     },
 
     async registerPasskey() {
-      if (!passkeyAvailable) return passkeyFailure({ code: "passkey_disabled" });
+      if (!passkeyAvailable) return passkeyFailure({ code: "passkey_disabled" }, "registration");
       try {
         const session = await inspectSession();
         if (!session.authenticated || !session.confirmed || session.anonymous) {
           return /** @type {const} */ ({ ok: false, kind: "failure", message: messages.failure });
         }
         const { error } = await client.auth.registerPasskey();
-        if (error) return passkeyFailure(error);
+        if (error) return passkeyFailure(error, "registration");
         return /** @type {const} */ ({ ok: true, kind: "passkey-registered", hasPasskey: true });
       } catch (error) {
-        return passkeyFailure(error);
+        return passkeyFailure(error, "registration");
       }
     },
   };
