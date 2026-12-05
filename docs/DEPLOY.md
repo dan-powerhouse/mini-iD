@@ -20,7 +20,7 @@ Toda execução do Deploy termina com `verify`.
 |---|---|---|
 | `verify` | Só lê: hook, servidor OAuth, OIDC, JWKS, configuração do Auth, página de login no ar, nenhuma função ou bucket extra | `SUPABASE_ACCESS_TOKEN` |
 | `auth` | 1. Hook de token. 2. URLs, servidor OAuth, passkeys e e-mail do Auth. 3. Apps OAuth iguais a `oauth-clients.json`. 4. Funções e buckets iguais a `supabase/config.toml` | `SUPABASE_ACCESS_TOKEN` (e `SMTP_PASSWORD` se o e-mail mudar) |
-| `backend` | `supabase db push` das migrações e depois tudo do `auth` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` |
+| `backend` | `supabase db push` das migrações e depois tudo do `auth` | `SUPABASE_ACCESS_TOKEN` |
 
 O script nunca reseta nem popula o banco e nunca roda `supabase config push`.
 
@@ -44,7 +44,7 @@ No ambiente `production` do GitHub (Settings → Environments → production):
 | Segredo | Para quê |
 |---|---|
 | `SUPABASE_ACCESS_TOKEN` | Management API do Supabase |
-| `SUPABASE_DB_PASSWORD` | Migrações (`backend`) |
+| `SUPABASE_DB_PASSWORD` | Opcional. Sem ele, o Supabase CLI entra no banco com um acesso temporário criado pelo token |
 | `CLOUDFLARE_API_TOKEN` | Senha do SMTP (Cloudflare Email Sending), se não houver `CLOUDFLARE_SMTP_TOKEN` |
 | `CLOUDFLARE_SMTP_TOKEN` | Opcional: token só com *Email Sending: Edit* |
 
