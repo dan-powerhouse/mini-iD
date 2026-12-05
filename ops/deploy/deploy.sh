@@ -10,7 +10,8 @@
 # Public settings: ops/deploy/config/production.env (committed, read as data, never executed).
 # Secrets, never written to disk or printed (environment secrets in CI, hidden prompt locally):
 #   SUPABASE_ACCESS_TOKEN   all targets
-#   SUPABASE_DB_PASSWORD    backend (migrations)
+#   SUPABASE_DB_PASSWORD    optional, backend: without it the Supabase CLI signs in to the database
+#                           with a temporary login role created through the access token
 #   SMTP_PASSWORD           auth/backend, only when the SMTP settings change (Cloudflare token, Email Sending: Edit)
 # Never resets or seeds the database and never runs `supabase config push`.
 # shellcheck source-path=SCRIPTDIR
@@ -110,7 +111,7 @@ auth_steps() {
 
 deploy_backend() {
   secret SUPABASE_ACCESS_TOKEN
-  secret SUPABASE_DB_PASSWORD
+  if [[ -n "${SUPABASE_DB_PASSWORD:-}" ]]; then export SUPABASE_DB_PASSWORD; else unset SUPABASE_DB_PASSWORD; fi
   step 'Backend: database migrations'
   run supabase_cli link --project-ref "$ref"
   if $ci; then run supabase_cli db push --yes; else run supabase_cli db push; fi

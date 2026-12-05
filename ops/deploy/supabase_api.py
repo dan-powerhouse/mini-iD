@@ -5,6 +5,7 @@ redirects are never followed with a bearer token.
 """
 import json
 import re
+import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -30,15 +31,22 @@ def request_json(url, *, method="GET", token=None, headers=None, data=None, what
         sent["Content-Type"] = "application/json"
         body = json.dumps(data).encode()
     label = what or f"{method} {url}"
-    try:
-        with build_opener(NoRedirect()).open(Request(url, data=body, headers=sent, method=method), timeout=30) as response:
-            raw = response.read()
+    attempts = 2 if method == "GET" else 1  # a read is retried once after a network failure
+    for attempt in range(1, attempts + 1):
+        try:
+            with build_opener(NoRedirect()).open(Request(url, data=body, headers=sent, method=method), timeout=30) as response:
+                raw = response.read()
             return json.loads(raw) if raw else None
-    except HTTPError as error:
-        with error:
-            raise ConfigError(f"{label} returned HTTP {error.code}.") from None
-    except (OSError, ValueError):
-        raise ConfigError(f"{label} did not return a valid response.") from None
+        except HTTPError as error:
+            with error:
+                raise ConfigError(f"{label} returned HTTP {error.code}.") from None
+        except OSError as error:
+            if attempt < attempts:
+                time.sleep(2)
+                continue
+            raise ConfigError(f"{label} failed ({type(error).__name__}).") from None
+        except ValueError:
+            raise ConfigError(f"{label} did not return valid JSON.") from None
 
 
 def check_ref(ref):
