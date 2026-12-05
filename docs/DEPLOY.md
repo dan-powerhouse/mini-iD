@@ -45,20 +45,24 @@ No ambiente `production` do GitHub (Settings → Environments → production):
 |---|---|
 | `SUPABASE_ACCESS_TOKEN` | Management API do Supabase |
 | `SUPABASE_DB_PASSWORD` | Opcional. Sem ele, o Supabase CLI entra no banco com um acesso temporário criado pelo token |
-| `CLOUDFLARE_API_TOKEN` | Senha do SMTP (Cloudflare Email Sending), se não houver `CLOUDFLARE_SMTP_TOKEN` |
+| `CLOUDFLARE_API_TOKEN` | Workflow *Worker key* (precisa de *Workers Scripts: Edit*) e senha do SMTP (Cloudflare Email Sending), se não houver `CLOUDFLARE_SMTP_TOKEN` |
 | `CLOUDFLARE_SMTP_TOKEN` | Opcional: token só com *Email Sending: Edit* |
 
 Os segredos nunca vão para o repositório, para a saída do script ou para a linha de comando.
 
 ### Segredo do Worker
 
-O Worker `mini-identity` tem um segredo próprio, usado só em `/admin` (convidar, bloquear, apagar):
+O Worker `mini-identity` tem um segredo próprio, `SUPABASE_SECRET_KEY`, usado só em `/admin` (convidar, bloquear, apagar).
 
-| Segredo | Onde criar | Onde guardar |
-|---|---|---|
-| `SUPABASE_SECRET_KEY` | Supabase → projeto → Project Settings → API Keys → *Secret keys* → criar uma chave com o nome `mini-identity` (começa com `sb_secret_`) | Cloudflare → Workers & Pages → `mini-identity` → Settings → Variables and Secrets → Add → tipo *Secret* |
+Para criar ou trocar: GitHub → Actions → **Worker key** → Run workflow. O workflow:
 
-Para trocar: crie uma chave nova, substitua o segredo no Worker e apague a antiga no Supabase.
+1. Usa a chave secreta `mini_identity` do projeto no Supabase, ou cria essa chave se ela não existir.
+2. Grava a chave no Worker como `SUPABASE_SECRET_KEY`.
+3. Confere que o segredo está no Worker. O valor nunca aparece no log.
+
+Precisa de `SUPABASE_ACCESS_TOKEN` e de um `CLOUDFLARE_API_TOKEN` com *Workers Scripts: Edit*. Se faltar a permissão, o workflow para sem mudar nada e diz o que falta.
+
+Para trocar a chave: apague `mini_identity` no Supabase (Project Settings → API Keys) e rode o workflow de novo.
 
 ## Workers Builds (telas)
 
