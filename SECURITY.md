@@ -10,6 +10,7 @@ Relate falhas de forma privada ao dono do repositório. Nunca ponha credenciais 
 - **Admin sem poder em apps.** A marca `mini_id_admin` só abre a página `/admin` (ver, convidar, bloquear, apagar contas), é conferida no banco a cada chamada e é recusada com token de app.
 - **Banco mínimo.** O hook e as funções do admin são `security definer` com `search_path` vazio e sem acesso de `anon`, `authenticated` (exceto a visão do admin) e `service_role`. Nada além disso fica exposto pela API.
 - **Contas só por convite.** Cadastro público desligado no Auth (`disable_signup`), conferido a cada deploy. O link por e-mail nunca cria conta.
+- **Convite por serviço com token próprio.** `/api/invite` só aceita o token de um serviço da lista, comparado em tempo constante, e registra na conta quem convidou.
 - **Login anônimo desligado.**
 - **Navegador sem chave secreta.** As telas usam só a chave publicável. A chave secreta (`SUPABASE_SECRET_KEY`) fica só no servidor do Worker `mini-identity` e só é usada em `/admin`, depois de confirmar com o Auth que quem pede é admin.
 

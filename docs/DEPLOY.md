@@ -64,6 +64,8 @@ Precisa de `SUPABASE_ACCESS_TOKEN` e de um `CLOUDFLARE_API_TOKEN` com *Workers S
 
 Para trocar a chave: apague `mini_identity` no Supabase (Project Settings → API Keys) e rode o workflow de novo.
 
+O Worker também guarda `LAB_INVITE_TOKEN`, o token com que o Powerhouse Lab pede convites em `/api/invite` ([INTEGRACAO.md](INTEGRACAO.md#convidar-a-partir-de-outro-serviço)). O mesmo valor fica no Worker `powerhouse-lab`. Para trocar: gere um valor aleatório novo (pelo menos 32 caracteres, só letras, números, `-` e `_`) e grave nos dois Workers.
+
 ## Workers Builds (telas)
 
 No painel da Cloudflare, Worker `mini-identity` → Settings → Build:

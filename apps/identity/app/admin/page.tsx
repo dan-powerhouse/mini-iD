@@ -6,6 +6,7 @@ import { ConfirmActionForm } from "../../components/ConfirmActionForm";
 import { InviteForm, type InviteState } from "../../components/InviteForm";
 import { when } from "../../lib/format";
 import { BLOCK_DURATION, canManage, inviteEmail, isBlocked } from "../../lib/invite.mjs";
+import { invitationRecord } from "../../lib/service-invite.mjs";
 import { currentAdmin, supabaseAdmin } from "../../lib/supabase-admin";
 import { getSupabaseServerClient } from "../../lib/supabase-server";
 import { authConfigured } from "../../lib/ui-routes";
@@ -29,12 +30,14 @@ const RESULTS: Record<string, { text: string; error?: boolean }> = {
 
 async function invite(_state: InviteState, form: FormData): Promise<InviteState> {
   "use server";
-  if (!authConfigured() || !(await currentAdmin())) redirect("/login");
+  const admin = authConfigured() ? await currentAdmin() : null;
+  if (!admin) redirect("/login");
   const api = supabaseAdmin();
   if (!api) return { ok: false, message: RESULTS["no-key"]!.text };
   const email = inviteEmail(form.get("email"));
   if (!email) return { ok: false, message: "Enter a valid email address." };
-  const { error } = await api.auth.admin.inviteUserByEmail(email);
+  const { data, error } = await api.auth.admin.inviteUserByEmail(email);
+  if (!error) await api.auth.admin.updateUserById(data.user.id, { app_metadata: invitationRecord("mini-id-admin", admin.id) });
   if (error) {
     const exists = error.status === 422 || /already/i.test(error.message);
     return { ok: false, message: exists ? "This email already has an account." : "Couldn’t send the invitation. Try again." };
