@@ -4,7 +4,7 @@ import { readConnectedApps, revokeConnectedApp } from "../lib/connected-apps.ts"
 
 function fixture(user, { disconnected = false, listError = null } = {}) {
   const calls = [];
-  const grant = { client: { id: "approved", name: "Registry client" }, scopes: ["email"] };
+  const grant = { client: { id: "approved", name: "Example app" }, scopes: ["email"] };
   const client = { auth: {
     getUser: async () => ({ data: { user }, error: null }),
     oauth: {

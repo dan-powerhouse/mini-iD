@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from ops.deploy import configure_identity_auth as identity
-from ops.deploy.configure_mcp_auth import ConfigError
+from ops.deploy.supabase_api import ConfigError
 
 
 REF = "testprojectreference"
@@ -115,7 +115,7 @@ class IdentityPageCheckTest(unittest.TestCase):
 
     def test_accepts_only_the_hardened_sign_in_page(self):
         identity.check_identity(self.serve(200, "DENY"))
-        self.assertTrue(self.agents[0].startswith("mini-system-deploy-verify/"))
+        self.assertTrue(self.agents[0].startswith("mini-id-deploy-verify/"))
         self.assertNotIn("Python-urllib", self.agents[0])
         for status, frame in ((200, None), (404, "DENY"), (307, "DENY")):
             with self.assertRaises(ConfigError):

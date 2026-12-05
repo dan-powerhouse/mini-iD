@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Make the hosted OAuth apps match ops/deploy/config/oauth-clients.json.
+"""Make the hosted OAuth apps match ops/deploy/config/oauth-clients.json exactly.
 
   python3 ops/deploy/oauth_clients.py plan  --project-ref REF
   python3 ops/deploy/oauth_clients.py apply --project-ref REF
 
-Every app is a public client (PKCE, token_endpoint_auth_method "none"): there is no client secret
-to copy, store or leak. The client IDs are not secret and are printed (and added to the GitHub
-step summary) so they can be pasted into Claude or ChatGPT.
+The file is the only source: a missing app is created, a changed one is updated, an app that is
+not in the file is deleted (its consents and tokens stop working). Every app is a public client
+(PKCE, token_endpoint_auth_method "none"): there is no client secret. Client IDs are not secret and
+are printed (and added to the GitHub step summary). An app with `audience` gets tokens whose `aud`
+is that address (private.oauth_client_audience, read by private.access_token_hook).
 
 Reads SUPABASE_ACCESS_TOKEN. The project's secret API key, needed by the Auth admin API, is fetched
 through the Management API, kept in memory only and never printed.
@@ -16,13 +18,11 @@ import json
 import os
 from pathlib import Path
 import re
-from urllib.error import HTTPError
-from urllib.request import Request, build_opener
 
 try:
-    from ops.deploy.configure_mcp_auth import ConfigError, NoRedirect
+    from ops.deploy.supabase_api import ConfigError, check_ref, check_token, key_headers, project_api, request_json
 except ImportError:  # run as python3 ops/deploy/oauth_clients.py
-    from configure_mcp_auth import ConfigError, NoRedirect
+    from supabase_api import ConfigError, check_ref, check_token, key_headers, project_api, request_json
 
 CLIENTS = Path(__file__).resolve().parent / "config" / "oauth-clients.json"
 AUDIENCE = re.compile(r"https://[a-z0-9.-]+(:[0-9]+)?(/[^?#'\s]*)?")
@@ -32,21 +32,12 @@ PUBLIC = {"token_endpoint_auth_method": "none", "grant_types": ["authorization_c
 
 
 def call(url, headers, method="GET", data=None, what="request"):
-    headers = {"Accept": "application/json", **headers}
-    body = None
-    if data is not None:
-        headers["Content-Type"] = "application/json"
-        body = json.dumps(data).encode()
     try:
-        with build_opener(NoRedirect()).open(Request(url, data=body, headers=headers, method=method), timeout=30) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else None
-    except HTTPError as error:
-        with error:
-            hint = " (the OAuth server is disabled: deploy the Identity Auth settings first)" if error.code == 404 else ""
-            raise ConfigError(f"{what} returned HTTP {error.code}{hint}.") from None
-    except (OSError, ValueError):
-        raise ConfigError(f"{what} did not return a valid response.") from None
+        return request_json(url, method=method, headers=headers, data=data, what=what)
+    except ConfigError as error:
+        if " 404." in str(error):
+            raise ConfigError(f"{error} The OAuth server is disabled: deploy the Auth settings first.") from None
+        raise
 
 
 def desired_clients():
@@ -64,14 +55,14 @@ def desired_clients():
             raise ConfigError(f"{name}: redirect_uris must be a list of https URLs.")
         audience = client.get("audience")
         if audience is not None and (not isinstance(audience, str) or not AUDIENCE.fullmatch(audience)):
-            raise ConfigError(f"{name}: audience must be the app's https URL (for example its /mcp endpoint).")
+            raise ConfigError(f"{name}: audience must be the app's https URL.")
         names.add(name)
     return clients
 
 
 def secret_key(ref, token):
-    keys = call(f"https://api.supabase.com/v1/projects/{ref}/api-keys?reveal=true",
-                {"Authorization": f"Bearer {token}"}, what="Management API api-keys")
+    keys = call(f"{project_api(ref)}/api-keys?reveal=true", {"Authorization": f"Bearer {token}"},
+                what="Management API api-keys")
     for key in keys or []:
         value = key.get("api_key") if isinstance(key, dict) else None
         if key.get("type") == "secret" and isinstance(value, str) and value.startswith("sb_secret_"):
@@ -83,7 +74,6 @@ def secret_key(ref, token):
 
 
 def set_audience(ref, token, client_id, audience, name):
-    """Tokens of this client carry aud=<audience> (private.oauth_client_audience, used by the token hook)."""
     if not UUID.fullmatch(str(client_id)):
         raise ConfigError(f"{name}: unexpected client id; audience not set.")
     note = name.replace("'", "''")
@@ -92,21 +82,28 @@ def set_audience(ref, token, client_id, audience, name):
              "on conflict (client_id) do update set audience = excluded.audience, note = excluded.note "
              "where private.oauth_client_audience.audience is distinct from excluded.audience "
              "or private.oauth_client_audience.note is distinct from excluded.note")
-    call(f"https://api.supabase.com/v1/projects/{ref}/database/query", {"Authorization": f"Bearer {token}"},
+    call(f"{project_api(ref)}/database/query", {"Authorization": f"Bearer {token}"},
          "POST", {"query": query}, what=f"Set the token audience of {name}")
 
 
+def drop_audience(ref, token, client_id, name):
+    if not UUID.fullmatch(str(client_id)):
+        raise ConfigError(f"{name}: unexpected client id; audience not removed.")
+    call(f"{project_api(ref)}/database/query", {"Authorization": f"Bearer {token}"}, "POST",
+         {"query": f"delete from private.oauth_client_audience where client_id = '{client_id}'::uuid"},
+         what=f"Remove the token audience of {name}")
+
+
 def sync(args, token):
-    if not re.fullmatch(r"[a-z0-9]{20}", args.project_ref):
-        raise ConfigError("Use the explicit 20-character Supabase project ref.")
-    if not token or not token.isascii() or any(ch.isspace() or not ch.isprintable() for ch in token):
-        raise ConfigError("Set SUPABASE_ACCESS_TOKEN in the process environment.")
+    ref = check_ref(args.project_ref)
+    check_token(token)
     wanted = desired_clients()
-    key = secret_key(args.project_ref, token)
-    admin = f"https://{args.project_ref}.supabase.co/auth/v1/admin/oauth/clients"
-    headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+    headers = key_headers(secret_key(ref, token))
+    admin = f"https://{ref}.supabase.co/auth/v1/admin/oauth/clients"
     listed = call(f"{admin}?per_page=100", headers, what="Auth admin OAuth clients")
     existing = {c.get("client_name"): c for c in (listed or {}).get("clients", []) if isinstance(c, dict)}
+    apply = args.mode == "apply"
+    done = {"create": "created", "update": "updated", "delete": "deleted"}
 
     rows = []
     for client in wanted:
@@ -119,31 +116,38 @@ def sync(args, token):
         else:
             action = "unchanged"
         client_id = current.get("client_id") if current else None
-        if args.mode == "apply" and action == "create":
+        if apply and action == "create":
             created = call(admin, headers, "POST", {"client_name": name, "redirect_uris": uris, **PUBLIC},
                            what=f"Create OAuth client {name}")
             client_id = (created or {}).get("client_id")
-        elif args.mode == "apply" and action == "update":
+        elif apply and action == "update":
             call(f"{admin}/{client_id}", headers, "PUT",
                  {"redirect_uris": uris, "token_endpoint_auth_method": "none"}, what=f"Update OAuth client {name}")
-        if args.mode == "apply" and client.get("audience") and client_id:
-            set_audience(args.project_ref, token, client_id, client["audience"], name)
-        rows.append((name, action if args.mode == "plan" else {"create": "created", "update": "updated"}.get(action, action),
-                     client_id or "(assigned on apply)", ", ".join(uris) + (f" · aud {client['audience']}" if client.get("audience") else "")))
-    unmanaged = sorted(set(existing) - {c["client_name"] for c in wanted})
+        if apply and client.get("audience") and client_id:
+            set_audience(ref, token, client_id, client["audience"], name)
+        rows.append((name, done.get(action, action) if apply else action, client_id or "(assigned on apply)",
+                     ", ".join(uris) + (f" · aud {client['audience']}" if client.get("audience") else "")))
 
-    width = max([10] + [len(r[0]) for r in rows])
+    keep = {c["client_name"] for c in wanted}
+    for name, current in sorted(existing.items(), key=lambda item: str(item[0])):
+        if name in keep:
+            continue
+        client_id = current.get("client_id")
+        if apply:
+            call(f"{admin}/{client_id}", headers, "DELETE", what=f"Delete OAuth client {name}")
+            drop_audience(ref, token, client_id, name)
+        rows.append((name, "deleted" if apply else "delete", client_id, "not in oauth-clients.json"))
+
+    width = max([10] + [len(str(r[0])) for r in rows])
     print(f"{'App':<{width}} {'Status':<10} {'Client ID':<38} Redirect URIs")
     for row in rows:
         print(f"{row[0]:<{width}} {row[1]:<10} {row[2]:<38} {row[3]}")
-    if unmanaged:
-        print("Not in ops/deploy/config/oauth-clients.json (left as they are): " + ", ".join(map(str, unmanaged)))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and args.mode == "apply":
+    if summary and apply:
         with open(summary, "a") as out:
-            out.write("\n## OAuth apps\n\n| App | Client ID | Redirect URIs |\n|---|---|---|\n")
-            for name, _, client_id, uris in rows:
-                out.write(f"| {name} | `{client_id}` | {uris} |\n")
+            out.write("\n## OAuth apps\n\n| App | Status | Client ID | Redirect URIs |\n|---|---|---|---|\n")
+            for name, status, client_id, uris in rows:
+                out.write(f"| {name} | {status} | `{client_id}` | {uris} |\n")
     return rows
 
 

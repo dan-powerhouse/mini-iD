@@ -1,5 +1,15 @@
-# Security policy
+# Segurança
 
-Never use the initial migration as a production application until all authorization, token, audit and mutation tests pass. Report vulnerabilities privately to the repository owner; do not post credential values in issues. Treat Supabase dashboard/project administrators and database owners as trusted operators outside ordinary app-role guarantees. RLS is not protection against privileged owners or service-role bypass. Avoid service-role writes, restrict grants, and keep token material outside exposed tables. Credential compromise requires immediate revocation and audit review. See CONTRACTS and ACCEPTANCE for the full security contract.
+Relate falhas de forma privada ao dono do repositório. Nunca ponha credenciais em issues.
 
-Production v0: the browser host is authentication-only. The custom application MCP must expose only reviewed domain operations. Supabase management MCP, arbitrary SQL and generic RPC forwarding are excluded. Native OAuth identity tokens do not grant Registry access until explicit scoped client/user/workspace authorization is implemented. Do not use a service key in a browser or LLM client.
+## Regras
+
+- **Segredos fora do repositório.** Ficam no ambiente `production` do GitHub e nunca são impressos. O CI roda o gitleaks em todo push; a chave publicável do Supabase (`sb_publishable_…`) é pública por natureza e é a única exceção.
+- **Apps só por lista.** O registro dinâmico de clientes OAuth fica desligado. Todo app é cliente público com PKCE e está em `ops/deploy/config/oauth-clients.json`.
+- **Token de app tem dono.** Cada app recebe `aud` próprio, e todo app confere `iss`, `aud`, `client_id` e a assinatura ([docs/INTEGRACAO.md](docs/INTEGRACAO.md)).
+- **Admin sem poder em apps.** A marca `mini_id_admin` só abre a página `/admin`, é conferida no banco a cada chamada e é recusada com token de app.
+- **Banco mínimo.** O hook e as funções do admin são `security definer` com `search_path` vazio e sem acesso de `anon`, `authenticated` (exceto a visão do admin) e `service_role`. Nada além disso fica exposto pela API.
+- **Login anônimo desligado.**
+- **Navegador sem chave secreta.** As telas usam só a chave publicável.
+
+Administradores do painel do Supabase e donos do banco estão fora dessas garantias: o acesso a eles é a primeira coisa a proteger.

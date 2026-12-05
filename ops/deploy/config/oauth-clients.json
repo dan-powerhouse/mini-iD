@@ -1,18 +1,6 @@
 {
-  "_comment": "Apps (OAuth clients) that sign in with mini-ID. Public clients (PKCE, no secret). Each app's token audience lives in private.oauth_client_audience (docs/IDENTITY.md). Applied by ops/deploy/oauth_clients.py during the backend deploy. Never remove one without revoking its consents.",
+  "_comment": "Apps (OAuth clients) that sign in with mini-ID. This file is the only source: ops/deploy/oauth_clients.py creates, updates and deletes hosted clients to match it. Public clients (PKCE, no secret). audience = the app's address; its tokens carry aud = audience. See docs/INTEGRACAO.md.",
   "clients": [
-    {
-      "client_name": "Claude",
-      "redirect_uris": [
-        "https://claude.ai/api/mcp/auth_callback"
-      ]
-    },
-    {
-      "client_name": "ChatGPT",
-      "redirect_uris": [
-        "https://chatgpt.com/connector_platform_oauth_redirect"
-      ]
-    },
     {
       "client_name": "Powerhouse Lab · Claude",
       "redirect_uris": [

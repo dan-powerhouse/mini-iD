@@ -26,9 +26,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 try:
-    from ops.deploy.configure_mcp_auth import ConfigError, NoRedirect, request_json
+    from ops.deploy.supabase_api import ConfigError, NoRedirect, request_json
 except ImportError:  # run as python3 ops/deploy/configure_identity_auth.py
-    from configure_mcp_auth import ConfigError, NoRedirect, request_json
+    from supabase_api import ConfigError, NoRedirect, request_json
 
 CONFIG = Path(__file__).resolve().parents[2] / "supabase" / "config.toml"
 CALLBACK_PATH = "/auth/callback"
@@ -36,7 +36,7 @@ DISPLAY_NAME = "mini-ID"
 SMTP_HOST = "smtp.mx.cloudflare.net"
 SMTP_PORT = "465"
 SMTP_USER = "api_token"
-USER_AGENT = "mini-system-deploy-verify/1.0 (+https://github.com/dan-powerhouse/mini-system)"
+USER_AGENT = "mini-id-deploy-verify/1.0 (+https://github.com/dan-powerhouse/mini-iD)"
 
 
 def identity_origin(value):

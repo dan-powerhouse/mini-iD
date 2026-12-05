@@ -1,0 +1,64 @@
+name: CI
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  identity:
+    name: Identity (apps/identity)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/identity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/identity/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm run build
+      # Cloudflare Workers bundle (UI-only build, no Auth settings) and a deploy dry run.
+      - run: npm run cf:build
+      - run: npx wrangler deploy --dry-run --outdir ../../.cf-dry-run
+  ops:
+    name: Deploy scripts and migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 ops/ci/check-migration-history.py
+      - run: python3 -m unittest discover -s ops/tests -t . -p 'test_*.py'
+      - run: shellcheck -x ops/deploy/*.sh ops/deploy/lib/*.sh
+      - run: bash ops/deploy/deploy.sh backend --dry-run
+  database:
+    name: Database migration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: psql -v ON_ERROR_STOP=1 -f ops/tests/database/auth_stub.sql
+      - run: for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -f "$f"; done
+      - run: psql -v ON_ERROR_STOP=1 -f ops/tests/database/mini_id_test.sql
