@@ -12,9 +12,26 @@ Actions → Deploy → Run workflow → `verify`. Confere hook, servidor OAuth, 
 | Telas | Cloudflare → Workers & Pages → `mini-identity` → Observability |
 | Deploys | GitHub → Actions → Deploy |
 
+## Convidar, bloquear e apagar contas
+
+Não existe cadastro aberto. Em https://id.danpowerhouse.com/admin (só admins):
+
+| Ação | Efeito |
+|---|---|
+| **Send invitation** | A pessoa recebe um e-mail com um link de uso único. Ela abre, aperta *Accept invitation* e cria a passkey |
+| **Block** | Não entra mais nem renova tokens. Tokens já emitidos expiram em até uma hora |
+| **Unblock** | Volta a entrar |
+| **Delete account** | Apaga a conta, as passkeys e as autorizações de apps. Para voltar, novo convite |
+
+Um admin não bloqueia nem apaga a própria conta pela página.
+
+Essas ações usam o segredo `SUPABASE_SECRET_KEY` do Worker `mini-identity`. Sem ele, a página avisa e só mostra a lista. Ver [DEPLOY.md](DEPLOY.md#segredo-do-worker).
+
+O acesso a cada app continua sendo regra do app: no Lab, a pessoa ainda precisa de uma linha em `operators`.
+
 ## Admin do mini-ID
 
-A marca de admin abre a página `/admin` (só leitura). No SQL Editor do Supabase:
+A marca de admin abre a página `/admin`. No SQL Editor do Supabase:
 
 ```sql
 -- dar
@@ -36,7 +53,7 @@ Passkeys ficam presas a `id.danpowerhouse.com`. Uma troca de domínio exige recr
 
 O e-mail sai pela Cloudflare Email Sending (SMTP `smtp.mx.cloudflare.net:465`, remetente `no-reply@danpowerhouse.com`).
 
-- No plano gratuito do Workers, só chega a destinos verificados na conta Cloudflare. Para qualquer pessoa, é preciso o Workers Paid.
+- No plano gratuito do Workers, só chega a destinos verificados na conta Cloudflare. Para convidar qualquer pessoa, é preciso o Workers Paid.
 - A senha do SMTP é o segredo `CLOUDFLARE_SMTP_TOKEN` (ou `CLOUDFLARE_API_TOKEN`) com *Email Sending: Edit*. Depois de trocar o segredo, rode o Deploy `auth`.
 - Erros de envio aparecem nos logs do Auth.
 

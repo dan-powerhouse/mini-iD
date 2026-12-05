@@ -20,11 +20,14 @@ DESIRED = {
     "oauth_server_authorization_path": "/oauth/consent",
     "oauth_server_allow_dynamic_registration": False,
     "external_anonymous_users_enabled": False,
+    "disable_signup": True,
     "passkey_enabled": True,
     "webauthn_rp_id": "id.example.test",
     "webauthn_rp_origins": ORIGIN,
     "webauthn_rp_display_name": "mini-ID",
 }
+with identity.CONFIG.open("rb") as _source:
+    DESIRED.update(identity.invite_email(identity.tomllib.load(_source)["auth"]))
 DEFAULTS = {"site_url": "http://localhost:3000", "uri_allow_list": "", "oauth_server_enabled": False,
             "passkey_enabled": False, "smtp_host": "", "smtp_pass": "unrelated-secret"}
 
@@ -73,6 +76,28 @@ class IdentityAuthConfigurationTest(unittest.TestCase):
         sent = self.calls[1].kwargs["data"]
         self.assertNotIn("passkey_enabled", sent)
         self.assertNotIn("webauthn_rp_id", sent)
+
+    def test_open_sign_up_fails_verify_and_apply_closes_it(self):
+        with self.assertRaisesRegex(ConfigError, "disable_signup"):
+            self.configure("verify", [{**DEFAULTS, **DESIRED, "disable_signup": False}])
+        self.configure("apply", [{**DEFAULTS, **DESIRED, "disable_signup": False}, None, {**DEFAULTS, **DESIRED}])
+        self.assertEqual(self.calls[1].kwargs["data"], {"disable_signup": True})
+
+    def test_repository_must_keep_sign_up_closed(self):
+        for auth in ({"enable_signup": True, "email": {"enable_signup": False}},
+                     {"enable_signup": False, "email": {"enable_signup": True}}, {}):
+            config = {"auth": {"enable_anonymous_sign_ins": False, "oauth_server": {
+                "enabled": True, "authorization_url_path": "/oauth/consent", "allow_dynamic_registration": False}, **auth}}
+            with patch.object(identity.tomllib, "load", return_value=config):
+                with self.assertRaisesRegex(ConfigError, "sign-up"):
+                    identity.desired_settings(ORIGIN, True)
+
+    def test_invitation_email_links_to_the_confirm_page(self):
+        self.assertEqual(DESIRED["mailer_subjects_invite"], "You’re invited to mini-ID")
+        self.assertIn("/auth/confirm?token_hash={{ .TokenHash }}&amp;type=invite", DESIRED["mailer_templates_invite_content"])
+        with patch.object(identity.Path, "read_text", return_value="<a href='{{ .ConfirmationURL }}'>x</a>"):
+            with self.assertRaisesRegex(ConfigError, "/auth/confirm"):
+                identity.desired_settings(ORIGIN, True)
 
     def test_rejects_insecure_or_non_origin_values_before_any_request(self):
         for origin in ("http://id.example.test", "https://id.example.test/path", "https://id.example.test?x=1",
