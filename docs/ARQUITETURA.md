@@ -57,6 +57,7 @@ O mini-ID não usa Edge Functions nem Storage. O deploy apaga qualquer função 
 | `/recover` | Link por e-mail quando a passkey não está disponível |
 | `/auth/check-email`, `/auth/callback`, `/auth/error` | Etapas do link por e-mail |
 | `/auth/confirm` | Aceitar um convite (o convite só é usado ao apertar o botão) |
+| `POST /api/invite` | Convite pedido por outro serviço (hoje o Lab), com token próprio |
 | `/passkey/setup` | Criar passkey depois de confirmar o e-mail |
 | `/oauth/consent` | Autorizar ou negar um app |
 | `/account` | UUID, passkeys, apps conectados, sair em todos os dispositivos |

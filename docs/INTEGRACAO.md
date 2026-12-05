@@ -71,3 +71,25 @@ A conferência fica em `src/mcp.ts` (`authenticate`). As permissões ficam na ta
 
 1. Apague a entrada em `ops/deploy/config/oauth-clients.json` e faça merge.
 2. O deploy apaga o cliente e a audiência dele. Todos os tokens do app deixam de ser renovados.
+
+## Convidar a partir de outro serviço
+
+Um serviço da lista (hoje só o Powerhouse Lab) pode pedir convites sem passar pelo `/admin`.
+
+```
+POST https://id.danpowerhouse.com/api/invite
+Authorization: Bearer <token do serviço>
+Content-Type: application/json
+
+{ "email": "pessoa@exemplo.pt", "invited_by": "<UUID no mini-ID de quem pediu>" }
+```
+
+| Resposta | Quando |
+|---|---|
+| `201 { user_id, email, status: "invited" }` | Convite enviado. `user_id` é o UUID da nova conta |
+| `409 { error: "ALREADY_EXISTS", user_id }` | O e-mail já tem conta |
+| `400 { error: "INVALID_EMAIL" }` | E-mail inválido |
+| `401 { error: "UNAUTHORIZED" }` | Token ausente ou errado |
+| `503 { error: "INVITES_DISABLED" }` | Worker sem `SUPABASE_SECRET_KEY` |
+
+A conta guarda em `app_metadata.invitation` por qual serviço e por quem foi convidada. Serviços e segredos: `SERVICES` em `apps/identity/lib/service-invite.mjs`. O token do Lab é o segredo `LAB_INVITE_TOKEN`, igual nos Workers `mini-identity` e `powerhouse-lab`.
