@@ -44,7 +44,7 @@ function fakeClient(overrides = {}) {
   return { client: { auth }, calls };
 }
 
-test("magic links preserve intent and only carry the opaque authorization id", async () => {
+test("magic links never create accounts and only carry the opaque authorization id", async () => {
   const { client, calls } = fakeClient();
   const adapter = createIdentityAdapter({
     client,
@@ -53,11 +53,11 @@ test("magic links preserve intent and only carry the opaque authorization id", a
     passkeyAvailable: true,
   });
 
-  await adapter.requestMagicLink("known@example.com", "sign-in");
-  await adapter.requestMagicLink("new@example.com", "sign-up");
+  await adapter.requestMagicLink("known@example.com");
+  await adapter.requestMagicLink("new@example.com");
 
   assert.equal(calls.otp[0].options.shouldCreateUser, false);
-  assert.equal(calls.otp[1].options.shouldCreateUser, true);
+  assert.equal(calls.otp[1].options.shouldCreateUser, false);
   assert.equal(
     calls.otp[0].options.emailRedirectTo,
     "https://id.example/auth/callback?authorization_id=auth_123",
@@ -72,7 +72,7 @@ test("an unknown email receives the same neutral response as an accepted request
   });
   const adapter = createIdentityAdapter({ client, callbackUrl: "https://id.example" });
   assert.deepEqual(
-    await adapter.requestMagicLink("unknown@example.com", "sign-in"),
+    await adapter.requestMagicLink("unknown@example.com"),
     { ok: true, kind: "link-sent" },
   );
 });

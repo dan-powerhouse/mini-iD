@@ -1,6 +1,6 @@
 # Identity (apps/identity)
 
-Telas do mini-ID: login, cadastro, recuperação, consentimento de apps, conta e admin. Next.js 15 publicado no Cloudflare Workers (OpenNext) como Worker `mini-identity`.
+Telas do mini-ID: login, aceite de convite, recuperação, consentimento de apps, conta e admin (convites e bloqueio). Contas só por convite. Next.js 15 publicado no Cloudflare Workers (OpenNext) como Worker `mini-identity`.
 
 - Rotas e fluxos: [docs/ARQUITETURA.md](../../docs/ARQUITETURA.md)
 - Rodar e testar: [docs/DESENVOLVIMENTO.md](../../docs/DESENVOLVIMENTO.md)

@@ -27,6 +27,16 @@ enabled = true
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/auth/callback"]
 enable_anonymous_sign_ins = false
+# Accounts only by invitation from the /admin page: nobody signs up alone.
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+
+# Invitation email from /admin. The link goes to apps/identity/app/auth/confirm.
+[auth.email.template.invite]
+subject = "You’re invited to mini-ID"
+content_path = "./supabase/templates/invite.html"
 
 # OAuth 2.1 server; the consent screen is apps/identity/app/oauth/consent.
 [auth.oauth_server]

@@ -12,5 +12,5 @@ export default async function Page({ searchParams }: AuthPageProps) {
   if (query.result === "expired") redirect(withAuthorization("/auth/error", authorizationId, { reason: "link" }));
   if (query.result === "complete" && authorizationId) redirect(authorizationRoute(authorizationId));
   if (query.setup === "passkey") redirect(withAuthorization("/passkey/setup", authorizationId));
-  return <IdentityLoginHost key={authorizationId} screen="login" authorizationId={authorizationId} />;
+  return <IdentityLoginHost key={authorizationId} screen="login" authorizationId={authorizationId} inviteOnly={query.access === "invite-only"} />;
 }

@@ -50,6 +50,16 @@ No ambiente `production` do GitHub (Settings → Environments → production):
 
 Os segredos nunca vão para o repositório, para a saída do script ou para a linha de comando.
 
+### Segredo do Worker
+
+O Worker `mini-identity` tem um segredo próprio, usado só em `/admin` (convidar, bloquear, apagar):
+
+| Segredo | Onde criar | Onde guardar |
+|---|---|---|
+| `SUPABASE_SECRET_KEY` | Supabase → projeto → Project Settings → API Keys → *Secret keys* → criar uma chave com o nome `mini-identity` (começa com `sb_secret_`) | Cloudflare → Workers & Pages → `mini-identity` → Settings → Variables and Secrets → Add → tipo *Secret* |
+
+Para trocar: crie uma chave nova, substitua o segredo no Worker e apague a antiga no Supabase.
+
 ## Workers Builds (telas)
 
 No painel da Cloudflare, Worker `mini-identity` → Settings → Build:

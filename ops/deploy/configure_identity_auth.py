@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Point hosted Supabase Auth at the Identity origin: Site URL, redirect allowlist,
-native OAuth server, anonymous sign-in and passkeys (WebAuthn relying party).
+native OAuth server, sign-up closed (accounts only by invitation), anonymous sign-in and passkeys
+(WebAuthn relying party).
 
   python3 ops/deploy/configure_identity_auth.py plan   --project-ref REF --identity-origin https://id.example
   python3 ops/deploy/configure_identity_auth.py apply  --project-ref REF --identity-origin https://id.example
   python3 ops/deploy/configure_identity_auth.py verify --project-ref REF --identity-origin https://id.example
 
 Reads SUPABASE_ACCESS_TOKEN from the environment. Patches only the fields below and reads them
-back. OAuth server and anonymous sign-in values come from supabase/config.toml; the origin is
+back. OAuth server, sign-up and anonymous sign-in values come from supabase/config.toml; the origin is
 explicit because config.toml holds local development URLs.
 
 Email (SMTP): with --smtp-sender the Auth email goes out through Cloudflare Email Sending
@@ -48,12 +49,29 @@ def identity_origin(value):
     return f"https://{parts.hostname}"
 
 
+INVITE_LINK = "{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=invite"
+
+
+def invite_email(auth):
+    """Invitation email from supabase/config.toml: its link must reach /auth/confirm with the token hash."""
+    template = auth.get("email", {}).get("template", {}).get("invite", {})
+    path = CONFIG.parent.parent / str(template.get("content_path", ""))
+    if not template.get("subject") or not path.is_file():
+        raise ConfigError("supabase/config.toml must declare the invitation email (auth.email.template.invite).")
+    content = path.read_text(encoding="utf-8")
+    if INVITE_LINK not in content:
+        raise ConfigError("The invitation email must link to /auth/confirm with the token hash.")
+    return {"mailer_subjects_invite": template["subject"], "mailer_templates_invite_content": content}
+
+
 def desired_settings(origin, passkeys, smtp_sender=None, smtp_name=DISPLAY_NAME):
     with CONFIG.open("rb") as source:
         auth = tomllib.load(source)["auth"]
     oauth = auth["oauth_server"]
     if oauth.get("allow_dynamic_registration") is not False or auth.get("enable_anonymous_sign_ins") is not False:
         raise ConfigError("Repository Auth configuration no longer disables dynamic registration and anonymous sign-in.")
+    if auth.get("enable_signup") is not False or auth.get("email", {}).get("enable_signup") is not False:
+        raise ConfigError("Repository Auth configuration no longer closes sign-up (accounts are by invitation only).")
     settings = {
         "site_url": origin,
         "uri_allow_list": f"{origin}{CALLBACK_PATH}",
@@ -61,7 +79,9 @@ def desired_settings(origin, passkeys, smtp_sender=None, smtp_name=DISPLAY_NAME)
         "oauth_server_authorization_path": oauth["authorization_url_path"],
         "oauth_server_allow_dynamic_registration": False,
         "external_anonymous_users_enabled": False,
+        "disable_signup": True,
         "passkey_enabled": passkeys,
+        **invite_email(auth),
     }
     if passkeys:
         settings.update({

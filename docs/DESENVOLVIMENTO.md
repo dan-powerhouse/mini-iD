@@ -4,7 +4,7 @@
 
 ```
 apps/identity/            telas (Next.js 15, OpenNext para Cloudflare Workers)
-  app/                    rotas (login, signup, recover, oauth/consent, account, admin…)
+  app/                    rotas (login, recover, auth/confirm, oauth/consent, account, admin…)
   components/, lib/       componentes e lógica de autenticação
   tests/                  testes (node --test)
   .env.production         configuração pública do build de produção

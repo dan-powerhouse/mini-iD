@@ -6,7 +6,7 @@ O mini-ID é feito de duas peças: as telas (Worker `mini-identity`) e o Supabas
 
 | Peça | Onde roda | Pasta | Faz |
 |---|---|---|---|
-| Identity | Worker `mini-identity` em `id.danpowerhouse.com` | `apps/identity/` | Telas de login, cadastro, recuperação, consentimento de apps, conta e admin |
+| Identity | Worker `mini-identity` em `id.danpowerhouse.com` | `apps/identity/` | Telas de login, aceite de convite, recuperação, consentimento de apps, conta e admin (convites e bloqueio) |
 | Supabase Auth | Projeto `yhxvckavuwghgzbqrcxm` | `supabase/config.toml` | Usuários, passkeys, links por e-mail, servidor OAuth 2.1, chaves de assinatura |
 | Banco | Mesmo projeto | `supabase/migrations/` | Audiência por app, hook de token, visão do admin |
 | Deploy | GitHub Actions e Cloudflare Workers Builds | `ops/deploy/`, `.github/workflows/` | Publica e confere tudo ([DEPLOY.md](DEPLOY.md)) |
@@ -38,7 +38,7 @@ O mini-ID não usa Edge Functions nem Storage. O deploy apaga qualquer função 
 **Login direto** (a pessoa entra no próprio mini-ID):
 
 1. `/login` com passkey, ou link por e-mail em `/login` ou `/recover`.
-2. Primeira vez: `/signup` → e-mail confirmado → `/passkey/setup` (opcional).
+2. Primeira vez: convite de um admin em `/admin` → link do e-mail → `/auth/confirm` (botão Aceitar) → `/passkey/setup`. Não há cadastro aberto: o Auth está com `disable_signup` e o link por e-mail nunca cria conta.
 3. A sessão fica no domínio do mini-ID. O token tem `aud = authenticated` e não tem `client_id`.
 
 **Login de um app** (OAuth 2.1, código de autorização com PKCE):
@@ -53,18 +53,20 @@ O mini-ID não usa Edge Functions nem Storage. O deploy apaga qualquer função 
 | Rota | Faz |
 |---|---|
 | `/login` | Passkey ou link por e-mail |
-| `/signup` | Criar conta por e-mail |
+| `/signup` | Leva ao login com o aviso "só por convite" |
 | `/recover` | Link por e-mail quando a passkey não está disponível |
 | `/auth/check-email`, `/auth/callback`, `/auth/error` | Etapas do link por e-mail |
+| `/auth/confirm` | Aceitar um convite (o convite só é usado ao apertar o botão) |
 | `/passkey/setup` | Criar passkey depois de confirmar o e-mail |
 | `/oauth/consent` | Autorizar ou negar um app |
 | `/account` | UUID, passkeys, apps conectados, sair em todos os dispositivos |
 | `/account/connected-apps` | Ver e revogar apps |
-| `/admin` | Usuários e apps (só para admins do mini-ID) |
+| `/admin` | Convidar, bloquear e apagar contas; ver apps (só para admins do mini-ID) |
 | `/sign-out`, `/auth/signed-out` | Sair |
 
 ## Fronteiras
 
 - O mini-ID não tem tenant, workspace nem permissão de app.
 - O mini-ID conhece um app só como cliente OAuth: nome, endereço de retorno e audiência.
+- Contas só por convite. A chave secreta do Supabase (`SUPABASE_SECRET_KEY`) fica só no Worker `mini-identity` e só é usada depois de confirmar que quem pede é admin.
 - O mini-ID não avisa os apps sobre cadastros. Cada app conhece a pessoa quando ela entra nele.

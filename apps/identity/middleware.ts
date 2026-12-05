@@ -30,7 +30,7 @@ export async function middleware(request: NextRequest) {
   await supabase.auth.getClaims();
 
   const { pathname, protocol, searchParams } = request.nextUrl;
-  if (pathname === "/login" || pathname === "/recover" || pathname === "/signup") {
+  if (pathname === "/login" || pathname === "/recover") {
     const pending = resumeAuthorizationId(searchParams.get("authorization_id"));
     if (pending) {
       const cookie = pendingAuthorizationCookie(pending, { secure: protocol === "https:" });

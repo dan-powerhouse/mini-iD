@@ -129,13 +129,14 @@ export function createIdentityAdapter({
   return {
     passkeyAvailable,
 
-    async requestMagicLink(email, intent) {
+    /** Sign-in link for an existing account. Accounts are created only by invitation. */
+    async requestMagicLink(email) {
       try {
         const { error } = await client.auth.signInWithOtp({
           email,
           options: {
             emailRedirectTo: buildCallbackUrl(callbackUrl, authorizationId),
-            shouldCreateUser: intent === "sign-up",
+            shouldCreateUser: false,
           },
         });
         return magicLinkResult(error);

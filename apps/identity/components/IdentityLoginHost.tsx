@@ -9,16 +9,15 @@ import { getSupabaseBrowserClient } from "../lib/supabase-browser";
 import { authConfigured, withAuthorization } from "../lib/ui-routes";
 import { AuthCard, Icon } from "./AuthCard";
 
-type Screen = "login" | "recover" | "signup" | "check-email" | "setup" | "sign-out";
-type Entry = "login" | "recover" | "signup";
+type Screen = "login" | "recover" | "check-email" | "setup" | "sign-out";
+type Entry = "login" | "recover";
 const entry = {
   login: { path: "/login", title: "Sign in", description: "Authenticate to continue to your application.", action: "Continue with email" },
   recover: { path: "/recover", title: "Recover access", description: "Use a sign-in link if you can’t use your passkey.", action: "Send sign-in link" },
-  signup: { path: "/signup", title: "Create an account", description: "Verify your email address to get started.", action: "Send verification link" },
 } as const;
 
 function screenEntry(intent?: string): Entry {
-  return intent === "recover" || intent === "signup" ? intent : "login";
+  return intent === "recover" ? intent : "login";
 }
 
 // Set when a passkey stops working (e.g. mini-ID moved to a new address). Kept in localStorage
@@ -36,10 +35,13 @@ export function IdentityLoginHost({
   authorizationId,
   screen = "login",
   intent,
+  inviteOnly = false,
 }: {
   authorizationId?: string;
   screen?: Screen;
   intent?: string;
+  /** Came from the old sign-up address: explain that accounts are by invitation. */
+  inviteOnly?: boolean;
 }) {
   const router = useRouter();
   const running = useRef(false);
@@ -120,7 +122,7 @@ export function IdentityLoginHost({
         callbackUrl: process.env.NEXT_PUBLIC_IDENTITY_BASE_URL || window.location.origin,
         authorizationId,
       });
-      const result = await adapter.requestMagicLink(address, mode === "signup" ? "sign-up" : "sign-in");
+      const result = await adapter.requestMagicLink(address);
       if (!result.ok) {
         setNotice({ text: result.message ?? "Unable to request a link. Try again.", error: true });
         return;
@@ -256,8 +258,9 @@ export function IdentityLoginHost({
   return (
     <AuthCard title={copy.title} description={copy.description} icon={mode === "recover" ? "mail" : "lock"} busy={busy}
       footer={mode === "login" ? (
-        <><Link href={withAuthorization("/recover", authorizationId)}>Need help signing in?</Link><Link href={withAuthorization("/signup", authorizationId)}>Create an account</Link></>
+        <><Link href={withAuthorization("/recover", authorizationId)}>Need help signing in?</Link><span className="subtle">Accounts are by invitation</span></>
       ) : <Link href={login}>Back to sign in</Link>}>
+      {inviteOnly && <p className="notice" role="status">mini-ID is invitation only. Ask an admin to invite you, then open the link in the email.</p>}
       {showPasskey && (
         <>
           <button type="button" className="button primary" disabled={busy || passkeySupported !== true} onClick={() => void runPasskey()}>
