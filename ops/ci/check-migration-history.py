@@ -27,7 +27,7 @@ if actual != expected:
     raise SystemExit('Source migration manifest mismatch. Never edit applied migrations; append reviewed new migrations.')
 print(f'PASS: {len(actual)} source migration IDs, names and byte hashes')
 if args.live:
-    # CLI/API records may split statements; join using LF exactly as observed in Registry.
+    # CLI/API records may split statements; they are joined with LF before hashing.
     # Any differing serialization is a conservative mismatch, never a repair request.
     sql = """select coalesce(json_agg(json_build_object('version',version,'name',name,'sha256',encode(extensions.digest(array_to_string(statements,E'\\n'),'sha256'),'hex')) order by version),'[]'::json) from supabase_migrations.schema_migrations"""
     cmd = ['psql','-X','-At','-v','ON_ERROR_STOP=1','-c',sql]

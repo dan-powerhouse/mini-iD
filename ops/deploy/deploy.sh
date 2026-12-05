@@ -1,70 +1,60 @@
 #!/usr/bin/env bash
-# Deploy mini-ID (identity) to production. The same script runs locally and in GitHub Actions
-# (.github/workflows/deploy.yml), with the same settings file and pinned tool versions.
+# Deploy the Supabase side of mini-ID. The same script runs in GitHub Actions (.github/workflows/deploy.yml)
+# and locally, with the same settings file and pinned tool versions. The Identity Worker is not
+# deployed here: Cloudflare Workers Builds publishes apps/identity on every push to main.
 #
-#   bash ops/deploy/deploy.sh all       [--dry-run]   resolve, backend, identity, verify
-#   bash ops/deploy/deploy.sh resolve   [--dry-run]   find the Cloudflare account and workers.dev origin
-#   bash ops/deploy/deploy.sh backend   [--dry-run]   migrations + everything in auth
-#   bash ops/deploy/deploy.sh auth      [--dry-run]   token hook, Auth URLs/OAuth/passkeys/SMTP, OAuth apps (no DB password)
-#   bash ops/deploy/deploy.sh identity  [--dry-run]   build and publish the Identity Worker
-#   bash ops/deploy/deploy.sh verify    [--dry-run]   read-only checks of the live deployment
+#   bash ops/deploy/deploy.sh backend  [--dry-run]   database migrations, then everything in auth
+#   bash ops/deploy/deploy.sh auth     [--dry-run]   token hook, Auth settings, OAuth apps, functions and buckets
+#   bash ops/deploy/deploy.sh verify   [--dry-run]   read-only checks of the live project and sign-in page
 #
-# Public settings: ops/deploy/config/production.env (committed, read as data, never executed). A blank
-# IDENTITY_ORIGIN or CLOUDFLARE_ACCOUNT_ID is resolved from the Cloudflare token (`resolve`).
-# Secrets, never written to disk or printed (hidden prompt locally, environment secrets in CI):
-#   SUPABASE_ACCESS_TOKEN                         auth, backend and verify
-#   SUPABASE_DB_PASSWORD                          backend (migrations)
-#   SMTP_PASSWORD                                 auth/backend, only when SMTP changes (Cloudflare token, Email Sending: Edit)
-#   CLOUDFLARE_API_TOKEN                          resolve and identity
+# Public settings: ops/deploy/config/production.env (committed, read as data, never executed).
+# Secrets, never written to disk or printed (environment secrets in CI, hidden prompt locally):
+#   SUPABASE_ACCESS_TOKEN   all targets
+#   SUPABASE_DB_PASSWORD    backend (migrations)
+#   SMTP_PASSWORD           auth/backend, only when the SMTP settings change (Cloudflare token, Email Sending: Edit)
 # Never resets or seeds the database and never runs `supabase config push`.
-# On a computer without the tools, it installs Git, Python 3.11+ and Node.js 22 (asking first).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=lib/prereqs.sh
 source ops/deploy/lib/prereqs.sh
 
-SUPABASE_CLI_VERSION=2.76.8        # same as the CI database gates
+SUPABASE_CLI_VERSION=2.76.8
 SETTINGS=ops/deploy/config/production.env
 
-usage() { echo 'Usage: bash ops/deploy/deploy.sh <all|resolve|backend|auth|identity|verify> [--dry-run]' >&2; exit 2; }
+usage() { echo 'Usage: bash ops/deploy/deploy.sh <backend|auth|verify> [--dry-run]' >&2; exit 2; }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 target="${1:-}"; mode="${2:-}"
-case "$target" in all|resolve|backend|auth|identity|verify) ;; *) usage ;; esac
+case "$target" in backend|auth|verify) ;; *) usage ;; esac
 case "$mode" in ''|--dry-run) ;; *) usage ;; esac
 dry=false; [[ "$mode" == --dry-run ]] && dry=true
 ci=false; [[ "${GITHUB_ACTIONS:-}" == true ]] && ci=true
 
 run() { if $dry; then printf '  [dry-run] %s\n' "$*"; else "$@"; fi; }
 
-# Locally: install what is missing. In CI the setup actions provide the tools (this only checks).
+# Locally: install what is missing (asking first). In CI the setup actions provide the tools.
 ensure_tools git python node
 
-# --- settings: parse KEY=VALUE lines for known keys only; nothing is sourced or evaluated ---
+# --- settings: KEY=VALUE lines for known keys only; nothing is sourced or evaluated ---
 setting() {
   local value
   value="$(grep -E "^$1=" "$SETTINGS" | tail -n 1 | cut -d= -f2-)" || true
   printf '%s' "$value"
 }
-SUPABASE_PROJECT_REF="$(setting SUPABASE_PROJECT_REF)"
-SUPABASE_PUBLISHABLE_KEY="$(setting SUPABASE_PUBLISHABLE_KEY)"
+ref="$(setting SUPABASE_PROJECT_REF)"
+IDENTITY_ORIGIN="$(setting IDENTITY_ORIGIN)"
 IDENTITY_PASSKEYS="$(setting IDENTITY_PASSKEYS)"
 SMTP_SENDER="$(setting SMTP_SENDER)"
-# The settings file wins; otherwise a value resolved earlier in this run or CI job (resolve step).
-IDENTITY_ORIGIN="$(setting IDENTITY_ORIGIN)"; IDENTITY_ORIGIN="${IDENTITY_ORIGIN:-${MINI_IDENTITY_ORIGIN:-}}"
-CLOUDFLARE_ACCOUNT_ID="$(setting CLOUDFLARE_ACCOUNT_ID)"; CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-${MINI_CLOUDFLARE_ACCOUNT_ID:-}}"
-[[ "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || fail "$SETTINGS: SUPABASE_PROJECT_REF is not a project ref"
-[[ "$SUPABASE_PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] || fail "$SETTINGS: SUPABASE_PUBLISHABLE_KEY must be a publishable key"
+[[ "$ref" =~ ^[a-z0-9]{20}$ ]] || fail "$SETTINGS: SUPABASE_PROJECT_REF is not a project ref"
+[[ "$IDENTITY_ORIGIN" =~ ^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+  fail "$SETTINGS: IDENTITY_ORIGIN must be https://host"
 [[ "$IDENTITY_PASSKEYS" =~ ^(on|off)$ ]] || fail "$SETTINGS: IDENTITY_PASSKEYS must be on or off"
-[[ -z "$SMTP_SENDER" || "$SMTP_SENDER" =~ ^[A-Za-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ ]] || fail "$SETTINGS: SMTP_SENDER must be an email address"
+[[ -z "$SMTP_SENDER" || "$SMTP_SENDER" =~ ^[A-Za-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ ]] ||
+  fail "$SETTINGS: SMTP_SENDER must be an email address"
 smtp_args=(); [[ -n "$SMTP_SENDER" ]] && smtp_args=(--smtp-sender "$SMTP_SENDER")
-origin_pattern='^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
-identity_known() { [[ "$IDENTITY_ORIGIN" =~ $origin_pattern && "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]; }
-if [[ -n "$IDENTITY_ORIGIN" && ! "$IDENTITY_ORIGIN" =~ $origin_pattern ]]; then fail "IDENTITY_ORIGIN must be https://host"; fi
-if [[ -n "$CLOUDFLARE_ACCOUNT_ID" && ! "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]; then fail 'CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters'; fi
-ref="$SUPABASE_PROJECT_REF"
+identity_args=(--project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS" "${smtp_args[@]}")
 project_url="https://${ref}.supabase.co"
 
 supabase_cli() {
@@ -75,184 +65,83 @@ supabase_cli() {
   fi
 }
 
+secret() {  # secret NAME: from the environment, or a hidden prompt locally
+  if $dry; then echo "  [dry-run] $1 from the environment or a hidden prompt"; return; fi
+  if [[ -z "${!1:-}" ]]; then
+    $ci && fail "$1 is not set in the production environment"
+    local value; read -r -s -p "  $1: " value; echo
+    printf -v "$1" '%s' "$value"
+  fi
+  [[ -n "${!1}" ]] || fail "$1 is required"
+  export "${1?}"
+}
+
 preflight() {
   step "Preflight: ${target} → ${project_url}"
   git fetch --quiet origin main
   local branch; branch="$(git rev-parse --abbrev-ref HEAD)"
   if $ci; then branch="${GITHUB_REF_NAME:-$branch}"; fi
   if [[ "$branch" != main || -n "$(git status --porcelain)" || "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
-    local msg head
+    local head msg
     head="$(git rev-parse --short HEAD)"
     msg="deploy only from a clean main that matches origin/main (now: ${branch} ${head})"
     if $dry; then echo "  WARNING: $msg"; else fail "$msg"; fi
   fi
   python3 ops/ci/check-migration-history.py
-  # Locally a person confirms the target; in CI the protected environment's reviewer does.
-  if ! $ci && ! $dry && [[ "$target" != resolve ]]; then
-    read -r -p "Type the project ref to deploy ${target} to ${project_url}: " confirm
+  # Locally a person confirms the target; in CI the protected environment does.
+  if ! $ci && ! $dry && [[ "$target" != verify ]]; then
+    local confirm; read -r -p "Type the project ref to deploy ${target} to ${project_url}: " confirm
     [[ "$confirm" == "$ref" ]] || fail 'project ref did not match; nothing changed'
   fi
 }
 
-supabase_token() {
-  if $dry; then echo '  [dry-run] SUPABASE_ACCESS_TOKEN from the environment or a hidden prompt'; return; fi
-  if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
-    $ci && fail 'SUPABASE_ACCESS_TOKEN is not set in the production environment'
-    read -r -s -p '  Supabase access token: ' SUPABASE_ACCESS_TOKEN; echo
-  fi
-  [[ -n "$SUPABASE_ACCESS_TOKEN" ]] || fail 'the Supabase access token is required'
-  export SUPABASE_ACCESS_TOKEN
-}
-
-supabase_credentials() {
-  if $dry; then echo '  [dry-run] SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD from the environment or a hidden prompt'; return; fi
-  if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
-    $ci && fail 'SUPABASE_ACCESS_TOKEN is not set in the production environment'
-    read -r -s -p '  Supabase access token: ' SUPABASE_ACCESS_TOKEN; echo
-  fi
-  if [[ -z "${SUPABASE_DB_PASSWORD:-}" ]]; then
-    $ci && fail 'SUPABASE_DB_PASSWORD is not set in the production environment'
-    read -r -s -p '  Database password: ' SUPABASE_DB_PASSWORD; echo
-  fi
-  [[ -n "$SUPABASE_ACCESS_TOKEN" && -n "$SUPABASE_DB_PASSWORD" ]] || fail 'both Supabase credentials are required'
-  export SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+auth_steps() {
+  step 'Auth 1/4 Token hook (private.access_token_hook)'
+  run python3 ops/deploy/configure_auth_hook.py plan --project-ref "$ref"
+  run python3 ops/deploy/configure_auth_hook.py apply --project-ref "$ref"
+  step 'Auth 2/4 Auth settings: URLs, OAuth server, passkeys, email (SMTP)'
+  run python3 ops/deploy/configure_identity_auth.py plan "${identity_args[@]}"
+  run python3 ops/deploy/configure_identity_auth.py apply "${identity_args[@]}"
+  step 'Auth 3/4 OAuth apps (ops/deploy/config/oauth-clients.json)'
+  run python3 ops/deploy/oauth_clients.py apply --project-ref "$ref"
+  step 'Auth 4/4 Edge Functions and Storage buckets (supabase/config.toml)'
+  run python3 ops/deploy/project_state.py apply --project-ref "$ref"
 }
 
 deploy_backend() {
-  supabase_credentials
+  secret SUPABASE_ACCESS_TOKEN
+  secret SUPABASE_DB_PASSWORD
   step 'Backend: database migrations'
   run supabase_cli link --project-ref "$ref"
-  # Lists the pending migrations; asks locally, and the environment approval covers CI.
   if $ci; then run supabase_cli db push --yes; else run supabase_cli db push; fi
-
-  # Passos de Edge Functions (exchange-cleanup secret e as 5 funções do registry)
-  # ficaram no repo mini-system: são do mini-registry, não da identidade.
-
-  configure_auth_steps
+  auth_steps
 }
 
-configure_auth_steps() {
-  step 'Auth 1/3 MCP access-token hook'
-  run python3 ops/deploy/configure_mcp_auth.py plan --project-ref "$ref"
-  run python3 ops/deploy/configure_mcp_auth.py apply --project-ref "$ref"
-
-  step 'Auth 2/3 Auth URLs, OAuth server, passkeys and email (SMTP)'
-  if identity_known; then
-    run python3 ops/deploy/configure_identity_auth.py plan --project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS" "${smtp_args[@]}"
-    run python3 ops/deploy/configure_identity_auth.py apply --project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS" "${smtp_args[@]}"
-  else
-    echo "  Skipped: the Identity origin is not known yet (run resolve first, or deploy all)."
-  fi
-
-  step 'Auth 3/3 OAuth apps (ops/deploy/config/oauth-clients.json)'
-  if identity_known; then
-    run python3 ops/deploy/oauth_clients.py apply --project-ref "$ref"
-  else
-    echo "  Skipped: the OAuth server is enabled together with the Identity Auth settings."
-  fi
-}
-
-configure_auth() {
-  supabase_token
-  configure_auth_steps
-}
-
-cloudflare_credentials() {
-  if $dry; then echo '  [dry-run] CLOUDFLARE_API_TOKEN from the environment or a hidden prompt'; return; fi
-  if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-    $ci && fail 'CLOUDFLARE_API_TOKEN is not set in the production environment'
-    read -r -s -p '  Cloudflare API token: ' CLOUDFLARE_API_TOKEN; echo
-  fi
-  [[ -n "$CLOUDFLARE_API_TOKEN" ]] || fail 'the Cloudflare API token is required'
-  export CLOUDFLARE_API_TOKEN
-}
-
-resolve_identity() {
-  step 'Resolve: Cloudflare account and Identity origin'
-  if identity_known; then echo "  From $SETTINGS: ${IDENTITY_ORIGIN}"; return; fi
-  cloudflare_credentials
-  if $dry; then
-    echo '  [dry-run] python3 ops/deploy/cloudflare_resolve.py'
-    # Example values so the rest of the dry run shows the real flow.
-    IDENTITY_ORIGIN="${IDENTITY_ORIGIN:-https://mini-identity.example-subdomain.workers.dev}"
-    CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-00000000000000000000000000000000}"
-    echo "  [dry-run] example origin: ${IDENTITY_ORIGIN}"
-    return
-  fi
-  local line
-  while IFS= read -r line; do
-    case "$line" in
-      CLOUDFLARE_ACCOUNT_ID=*) CLOUDFLARE_ACCOUNT_ID="${line#*=}" ;;
-      IDENTITY_ORIGIN=*) [[ -n "$IDENTITY_ORIGIN" ]] || IDENTITY_ORIGIN="${line#*=}" ;;
-    esac
-  done < <(CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT_ID" python3 ops/deploy/cloudflare_resolve.py || echo FAILED)
-  identity_known || fail 'could not resolve the Identity origin (see the error above)'
-  echo "  Identity origin: ${IDENTITY_ORIGIN}"
-  # Later steps of the same CI job read these (they are not secrets).
-  if $ci && [[ -n "${GITHUB_ENV:-}" ]]; then
-    printf 'MINI_IDENTITY_ORIGIN=%s\nMINI_CLOUDFLARE_ACCOUNT_ID=%s\n' "$IDENTITY_ORIGIN" "$CLOUDFLARE_ACCOUNT_ID" >> "$GITHUB_ENV"
-  fi
-}
-
-deploy_identity() {
-  identity_known || $dry || fail "no Identity origin: run the resolve step first or set IDENTITY_ORIGIN in $SETTINGS"
-  cloudflare_credentials
-  step 'Identity 1/2 Build for Cloudflare Workers'
-  local host="${IDENTITY_ORIGIN#https://}"
-  (
-    cd apps/identity
-    run npm ci --no-audit --no-fund
-    export IDENTITY_DEPLOY_ENV=production NEXT_PUBLIC_SUPABASE_URL="$project_url" \
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" NEXT_PUBLIC_IDENTITY_BASE_URL="$IDENTITY_ORIGIN" \
-      CLOUDFLARE_ACCOUNT_ID
-    run npm run cf:build
-    step 'Identity 2/2 Publish the Worker'
-    # Generated from wrangler.jsonc for IDENTITY_ORIGIN (gitignored): a *.workers.dev origin uses the
-    # account's free workers.dev address; any other host becomes a custom-domain route.
-    run node -e '
-      const fs = require("fs");
-      const base = fs.readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "");
-      const config = JSON.parse(base);
-      const host = process.argv[1];
-      if (host.endsWith(".workers.dev")) {
-        if (!host.startsWith(config.name + ".")) {
-          console.error("ERROR: a workers.dev origin must be https://" + config.name + ".<your-subdomain>.workers.dev");
-          process.exit(1);
-        }
-        config.workers_dev = true;
-        delete config.routes;
-      } else {
-        config.routes = [{ pattern: host, custom_domain: true }];
-      }
-      fs.writeFileSync("wrangler.deploy.jsonc", JSON.stringify(config, null, 2));
-    ' "$host"
-    run npx wrangler deploy --config wrangler.deploy.jsonc
-  )
+deploy_auth() {
+  secret SUPABASE_ACCESS_TOKEN
+  auth_steps
 }
 
 verify_deployment() {
-  identity_known || $dry || fail "no Identity origin: run the resolve step first or set IDENTITY_ORIGIN in $SETTINGS"
-  supabase_token
-  step 'Verify: Auth hook, OAuth server, OIDC, JWKS and MCP discovery'
-  run python3 ops/deploy/configure_mcp_auth.py verify --project-ref "$ref"
-  step 'Verify: Auth settings and the live Identity sign-in page'
-  run python3 ops/deploy/configure_identity_auth.py verify --project-ref "$ref" --identity-origin "$IDENTITY_ORIGIN" --passkeys "$IDENTITY_PASSKEYS" "${smtp_args[@]}"
+  secret SUPABASE_ACCESS_TOKEN
+  step 'Verify 1/3 Token hook, OAuth server, OIDC and JWKS'
+  run python3 ops/deploy/configure_auth_hook.py verify --project-ref "$ref"
+  step 'Verify 2/3 Auth settings and the live sign-in page'
+  run python3 ops/deploy/configure_identity_auth.py verify "${identity_args[@]}"
+  step 'Verify 3/3 No Edge Functions or Storage buckets outside supabase/config.toml'
+  run python3 ops/deploy/project_state.py verify --project-ref "$ref"
 }
 
 preflight
 case "$target" in
-  resolve) resolve_identity ;;
   backend) deploy_backend ;;
-  auth) configure_auth ;;
-  identity) deploy_identity ;;
+  auth) deploy_auth ;;
   verify) verify_deployment ;;
-  all) resolve_identity; deploy_backend; deploy_identity; verify_deployment ;;
 esac
 
 step 'Done'
 if $dry; then echo '  Dry run only: nothing was changed.'
-elif [[ "$target" == resolve ]]; then echo "  Resolved ${IDENTITY_ORIGIN} (nothing was changed)."
 else
-  echo "  ${target} finished for ${project_url}${IDENTITY_ORIGIN:+ and ${IDENTITY_ORIGIN}}."
-  echo "  If sign-in stops issuing tokens: python3 ops/deploy/configure_mcp_auth.py disable --project-ref ${ref}"
+  echo "  ${target} finished for ${project_url} and ${IDENTITY_ORIGIN}."
+  [[ "$target" == verify ]] || echo "  If sign-in stops issuing tokens: python3 ops/deploy/configure_auth_hook.py disable --project-ref ${ref}"
 fi
