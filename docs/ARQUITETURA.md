@@ -70,4 +70,4 @@ O mini-ID não usa Edge Functions nem Storage. O deploy apaga qualquer função 
 - O mini-ID não tem tenant, workspace nem permissão de app.
 - O mini-ID conhece um app só como cliente OAuth: nome, endereço de retorno e audiência.
 - Contas só por convite. A chave secreta do Supabase (`SUPABASE_SECRET_KEY`) fica só no Worker `mini-identity` e só é usada depois de confirmar que quem pede é admin.
-- O mini-ID não avisa os apps sobre cadastros. Cada app conhece a pessoa quando ela entra nele.
+- O mini-ID avisa um app só: o Powerhouse Lab. Gatilhos no banco (migração `lab_eventos`, com `pg_net`) mandam para `https://lab.danpowerhouse.com/hooks/mini-id` quando uma conta é criada, muda ou é apagada (`identity.*`) e quando uma sessão começa, troca de token ou termina (`session.*`). O aviso leva só ids e o tipo, nunca e-mail, e sai assíncrono, sem atrasar o login. Sem o secret `lab_hook_secret` no Vault, nada é enviado. Os outros apps conhecem a pessoa quando ela entra neles.

@@ -5,6 +5,11 @@
       "version": "20261205180000",
       "name": "mini_id",
       "sha256": "5781633b8249fd753e7dcbaceed7db12534859999f41341150edbb93b36971f4"
+    },
+    {
+      "version": "20261207060000",
+      "name": "lab_eventos",
+      "sha256": "862111846ef90693ac7a86872acb0982207a79ae1753f6460ece59ca37376ac3"
     }
   ]
 }
