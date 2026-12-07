@@ -51,10 +51,12 @@ def run(mode, env, values):
         if env.get("GITHUB_ACTIONS") == "true":
             print(f"::add-mask::{value}")
         cloudflare("PUT", secrets_path, cf_token, data={"name": WORKER_SECRET, "text": value, "type": "secret_text"})
+        # vault.update_secret returns void and vault.create_secret a uuid: one PL/pgSQL block, not a CASE.
         sql(ref, sb_token,
-            f"select case when exists (select 1 from vault.secrets where name = '{VAULT_NAME}') "
-            f"then vault.update_secret((select id from vault.secrets where name = '{VAULT_NAME}'), '{value}') "
-            f"else vault.create_secret('{value}', '{VAULT_NAME}', '{VAULT_NOTE}') end")
+            "do $$ declare existing uuid; begin "
+            f"select id into existing from vault.secrets where name = '{VAULT_NAME}'; "
+            f"if existing is null then perform vault.create_secret('{value}', '{VAULT_NAME}', '{VAULT_NOTE}'); "
+            f"else perform vault.update_secret(existing, '{value}'); end if; end $$")
         print(f"New secret written to {worker} as {WORKER_SECRET} and to the Supabase Vault as {VAULT_NAME}.")
 
     names = {s.get("name") for s in (cloudflare("GET", secrets_path, cf_token) or {}).get("result") or [] if isinstance(s, dict)}
