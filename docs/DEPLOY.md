@@ -64,6 +64,12 @@ Precisa de `SUPABASE_ACCESS_TOKEN` e de um `CLOUDFLARE_API_TOKEN` com *Workers S
 
 Para trocar a chave: apague `mini_identity` no Supabase (Project Settings → API Keys) e rode o workflow de novo.
 
+### Secret dos avisos ao Lab
+
+Os avisos ao Powerhouse Lab (migração `lab_eventos`) usam um secret com o mesmo valor em dois lugares: `lab_hook_secret` no Vault do Supabase e `MINI_ID_HOOK_SECRET` no Worker `powerhouse-lab`.
+
+Para criar ou trocar: GitHub → Actions → **Lab hook secret** → Run workflow. O workflow gera um valor aleatório novo, grava primeiro no Worker do Lab e depois no Vault, e confere os dois. O valor nunca aparece no log. Precisa dos mesmos `SUPABASE_ACCESS_TOKEN` e `CLOUDFLARE_API_TOKEN` (*Workers Scripts: Edit*).
+
 O Worker também guarda `LAB_INVITE_TOKEN`, o token com que o Powerhouse Lab pede convites em `/api/invite` ([INTEGRACAO.md](INTEGRACAO.md#convidar-a-partir-de-outro-serviço)). O mesmo valor fica no Worker `powerhouse-lab`. Para trocar: gere um valor aleatório novo (pelo menos 32 caracteres, só letras, números, `-` e `_`) e grave nos dois Workers.
 
 ## Workers Builds (telas)
